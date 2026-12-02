@@ -341,7 +341,7 @@ export function CourseContentStudio({
       id: `att-${Date.now().toString(36)}`,
       title: file.name,
       fileType,
-      url: `https://touchgrasslater.org/assets/syllabus/${encodeURIComponent(file.name)}`,
+      url: `https://flowgrid.internal/assets/syllabus/${encodeURIComponent(file.name)}`,
       sizeLabel: `${kb} KB`,
     };
     setLessonForm((prev) => ({

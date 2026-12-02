@@ -3,24 +3,24 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { GoogleIcon } from "@hugeicons/core-free-icons";
+import { Eye, EyeOff, KeyRound, Lock } from "lucide-react";
 import {
   completePasswordReset,
-  loginStudentWithEmail,
   logoutStudent,
-  registerStudentWithEmail,
   requestPasswordReset,
-  signInWithGooglePopup,
 } from "@/lib/firebase/client";
 import { useFirebaseAuth } from "@/components/firebase-provider";
-import { mapOAuthErrorToMessage, sanitizeRedirectPath } from "@/lib/auth/redirects";
+import { sanitizeRedirectPath } from "@/lib/auth/redirects";
 
-type Mode = "login" | "sign-up" | "forgot-password" | "reset-password";
+type Mode = "login" | "forgot-password" | "reset-password";
 
-export function AuthForm({ mode }: { mode: Mode }) {
-  const [name, setName] = useState("");
+export function AuthForm({
+  mode,
+  initialNeedsAdminSetup = false,
+}: {
+  mode: Mode;
+  initialNeedsAdminSetup?: boolean;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordAgain, setPasswordAgain] = useState("");
@@ -29,34 +29,43 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);
   const [safeNext, setSafeNext] = useState("/learn");
+
+  // First-run administrator setup state (enabled strictly until primary admin sets initial password)
+  const [needsAdminSetup, setNeedsAdminSetup] = useState(initialNeedsAdminSetup);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupEmail, setSetupEmail] = useState("");
+  const [setupPassword, setSetupPassword] = useState("");
+  const [setupPasswordConfirm, setSetupPasswordConfirm] = useState("");
+  const [setupBusy, setSetupBusy] = useState(false);
+
   const router = useRouter();
-  const { user, loading: authLoading } = useFirebaseAuth();
+  const { user, profile, signedIn, isStaff, loading: authLoading, refreshSession } =
+    useFirebaseAuth();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setSafeNext(sanitizeRedirectPath(params.get("next"), "/learn"));
     setOobCode(params.get("oobCode"));
 
-    const oauthErr = params.get("error");
-    const oauthErrDesc = params.get("error_description");
     const updatedFlag = params.get("updated");
-    const verifiedFlag = params.get("verified");
-    if (oauthErr) {
-      setError(mapOAuthErrorToMessage(oauthErr, oauthErrDesc));
-    } else if (verifiedFlag === "1" && mode === "login") {
-      setMessage("Email verified. Sign in with your email and password or continue with Google.");
-    } else if (updatedFlag === "1" && mode === "login") {
-      setMessage("Password updated. Sign in with your new password.");
+    if (updatedFlag === "1" && mode === "login") {
+      setMessage("Password updated. Sign in with your new credentials.");
+    }
+
+    if (mode === "login") {
+      void fetch("/api/auth/setup-admin", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { needsAdminSetup?: boolean } | null) => {
+          if (data && typeof data.needsAdminSetup === "boolean") {
+            setNeedsAdminSetup(data.needsAdminSetup);
+          }
+        })
+        .catch(() => {});
     }
   }, [mode]);
 
-  const getSafeNext = () => {
-    if (typeof window === "undefined") return safeNext;
-    const requestedNext = new URLSearchParams(window.location.search).get("next");
-    return sanitizeRedirectPath(requestedNext, "/learn");
-  };
+  const activeEmail = user?.email ?? profile?.email ?? "";
 
   const handleSwitchSignOut = async () => {
     setError("");
@@ -64,29 +73,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setBusy(true);
     try {
       await logoutStudent();
+      await refreshSession();
       router.refresh();
     } finally {
       setBusy(false);
-    }
-  };
-
-  const handleGoogleAuth = async () => {
-    setError("");
-    setMessage("");
-    setGoogleBusy(true);
-
-    try {
-      await signInWithGooglePopup();
-      const next = getSafeNext();
-      router.push(next);
-      router.refresh();
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : mapOAuthErrorToMessage("oauth_config"),
-      );
-      setGoogleBusy(false);
     }
   };
 
@@ -94,31 +84,44 @@ export function AuthForm({ mode }: { mode: Mode }) {
     event.preventDefault();
     setError("");
     setMessage("");
-    if ((mode === "sign-up" || mode === "reset-password") && password !== passwordAgain) {
+    if (mode === "reset-password" && password !== passwordAgain) {
       setError("Those passwords do not match.");
       return;
     }
     setBusy(true);
     try {
       if (mode === "login") {
-        const result = await loginStudentWithEmail(email, password);
-        if (!result.emailVerified) {
-          setMessage("Signed in. Check your inbox to verify your email for full certificate eligibility.");
-        }
-        const next = getSafeNext();
-        router.push(next);
-        router.refresh();
-      } else if (mode === "sign-up") {
-        await registerStudentWithEmail({
-          email,
-          password,
-          fullName: name.trim(),
-          continueUrl: `${window.location.origin}/auth/login?verified=1&next=${encodeURIComponent(getSafeNext())}`,
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+          }),
         });
-        router.push(`/auth/sign-up-success?next=${encodeURIComponent(getSafeNext())}`);
+        const payload = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          redirectTo?: string;
+          mustChangePassword?: boolean;
+          role?: string;
+        };
+        if (!res.ok) {
+          throw new Error(payload.error || "Invalid email or password.");
+        }
+        await refreshSession();
+        const requested = new URLSearchParams(window.location.search).get("next");
+        const fallback = payload.redirectTo || (payload.role === "admin" ? "/admin" : "/learn");
+        const target = payload.mustChangePassword
+          ? "/auth/change-password"
+          : sanitizeRedirectPath(requested, fallback);
+        router.push(target);
+        router.refresh();
       } else if (mode === "forgot-password") {
         await requestPasswordReset(email, `${window.location.origin}/auth/login?updated=1`);
-        setMessage("If an account exists for that email, a Firebase password reset link will arrive shortly.");
+        setMessage(
+          "If an authorized Flowgrid account matches that email, a reset notice will be sent. Interns can also request a temporary password from their administrator.",
+        );
       } else {
         await completePasswordReset({ oobCode, newPassword: password });
         router.push("/auth/login?updated=1");
@@ -130,55 +133,93 @@ export function AuthForm({ mode }: { mode: Mode }) {
     }
   };
 
+  const handleAdminInitialSetup = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    if (setupPassword !== setupPasswordConfirm) {
+      setError("Administrator setup passwords do not match.");
+      return;
+    }
+    setSetupBusy(true);
+    try {
+      const res = await fetch("/api/auth/setup-admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          email: setupEmail.trim(),
+          password: setupPassword,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        redirectTo?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || "Unable to complete administrator setup.");
+      }
+      await refreshSession();
+      router.push(payload.redirectTo || "/admin");
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to configure administrator.");
+    } finally {
+      setSetupBusy(false);
+    }
+  };
+
   const title =
     mode === "login"
-      ? "Welcome back."
-      : mode === "sign-up"
-        ? "Start building."
-        : mode === "forgot-password"
-          ? "Reset your password."
-          : "Choose a new password.";
+      ? "Flowgrid Studio Access."
+      : mode === "forgot-password"
+        ? "Reset your password."
+        : "Choose a new password.";
   const description =
     mode === "login"
-      ? "Pick up where your curiosity left off."
-      : mode === "sign-up"
-        ? "Create your TGL student account."
-        : mode === "forgot-password"
-          ? "We’ll send a secure reset link if an account matches."
-          : "Use a strong password you haven’t used elsewhere.";
-  const supportsGoogle = mode === "login" || mode === "sign-up";
+      ? "Private learning environment exclusively for authorized Flowgrid interns and administrators."
+      : mode === "forgot-password"
+        ? "Enter your Flowgrid account email or contact your platform administrator for a temporary password reset."
+        : "Choose a strong personal password at least 8 characters long.";
+
   const needsEmail = mode !== "reset-password";
-  const needsPassword = mode === "login" || mode === "sign-up" || mode === "reset-password";
+  const needsPassword = mode === "login" || mode === "reset-password";
 
   return (
     <section className="tgl-glass-strong w-full max-w-[460px] rounded-[28px] p-7 text-foreground sm:p-10">
-      <Link
-        href="/"
-        className="text-[10px] font-semibold tracking-[0.2em] text-muted-foreground hover:text-foreground"
-      >
-        TOUCH GRASS LATER
-      </Link>
-      <p className="mt-10 text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
-        Learn. Build. Grow.
+      <div className="flex items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-2.5">
+          <span className="grid size-7 place-items-center rounded-full border border-foreground/20 text-[10px] font-semibold tracking-[-0.06em] text-foreground">
+            FG
+          </span>
+          <span className="text-[10px] font-semibold tracking-[0.2em] text-muted-foreground">
+            FLOWGRID LEARNING
+          </span>
+        </span>
+        <Lock size={14} className="text-accent" aria-hidden="true" />
+      </div>
+
+      <p className="mt-9 text-[10px] uppercase tracking-[0.22em] text-accent">
+        Creative Web Development Academy
       </p>
-      <h1 className="mt-3 text-4xl font-semibold tracking-[-0.06em]">{title}</h1>
+      <h1 className="mt-3 text-3xl font-semibold tracking-[-0.05em] sm:text-4xl">{title}</h1>
       <p className="mt-3 text-sm leading-6 text-muted-foreground">{description}</p>
 
-      {!authLoading && user && (mode === "login" || mode === "sign-up") && (
+      {!authLoading && signedIn && mode === "login" && (
         <div
           role="status"
           className="tgl-subsurface mt-6 rounded-2xl border border-border p-4 text-xs"
         >
           <p className="text-muted-foreground">
-            Currently signed in as{" "}
-            <strong className="font-medium text-foreground">{user.email}</strong>
+            Signed in as{" "}
+            <strong className="font-medium text-foreground">{activeEmail}</strong>
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Link
-              href={safeNext}
+              href={isStaff ? "/admin" : safeNext}
               className="inline-flex min-h-9 items-center rounded-full bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
             >
-              Continue to workspace
+              {isStaff ? "Open Admin Console" : "Open My Learning"}
             </Link>
             <button
               type="button"
@@ -192,60 +233,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </div>
       )}
 
-      {supportsGoogle && (
-        <div className="mt-8 space-y-5">
-          <button
-            type="button"
-            disabled={busy || googleBusy}
-            onClick={() => void handleGoogleAuth()}
-            className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-black/15 bg-white px-5 text-sm font-medium text-[#1f1f1f] shadow-xs transition hover:bg-[#f5f5f7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-65 dark:border-white/20"
-          >
-            {googleBusy ? (
-              <Loader2 size={18} className="animate-spin text-[#1f1f1f]" aria-hidden="true" />
-            ) : (
-              <HugeiconsIcon
-                icon={GoogleIcon}
-                size={18}
-                strokeWidth={2}
-                className="shrink-0 text-[#4285F4]"
-                aria-hidden="true"
-              />
-            )}
-            <span>{googleBusy ? "Connecting with Google…" : "Continue with Google"}</span>
-          </button>
-
-          <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            <span>or with email</span>
-            <span className="h-px flex-1 bg-border" />
-          </div>
-        </div>
-      )}
-
-      <form className={supportsGoogle ? "mt-5 flex flex-col gap-4" : "mt-8 flex flex-col gap-4"} onSubmit={handleSubmit}>
-        {mode === "sign-up" && (
-          <label className="flex flex-col gap-2 text-xs font-medium text-foreground">
-            <span>
-              Your name{" "}
-              <span className="font-normal text-muted-foreground">
-                optional for now — needed on certificates
-              </span>
-            </span>
-            <input
-              autoComplete="name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={80}
-              className="h-12 rounded-xl border border-border bg-input px-4 text-sm text-foreground outline-none transition focus:border-accent"
-            />
-          </label>
-        )}
+      <form className="mt-8 flex flex-col gap-4" onSubmit={handleSubmit}>
         {needsEmail && (
           <label className="flex flex-col gap-2 text-xs font-medium text-foreground">
-            Email address
+            Flowgrid email
             <input
               type="email"
               autoComplete="email"
+              placeholder="name@flowgrid.studio"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               required
@@ -255,7 +250,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         )}
         {needsPassword && (
           <label className="flex flex-col gap-2 text-xs font-medium text-foreground">
-            {mode === "reset-password" ? "New password" : "Password"}
+            {mode === "reset-password" ? "New password" : "Assigned password"}
             <span className="relative">
               <input
                 type={showPassword ? "text" : "password"}
@@ -277,9 +272,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
             </span>
           </label>
         )}
-        {(mode === "sign-up" || mode === "reset-password") && (
+        {mode === "reset-password" && (
           <label className="flex flex-col gap-2 text-xs font-medium text-foreground">
-            Confirm password
+            Confirm new password
             <input
               type="password"
               autoComplete="new-password"
@@ -297,7 +292,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
               href="/auth/forgot-password"
               className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
             >
-              Forgot password?
+              Need a password reset?
             </Link>
           </div>
         )}
@@ -319,49 +314,94 @@ export function AuthForm({ mode }: { mode: Mode }) {
         )}
         <button
           type="submit"
-          disabled={busy || googleBusy}
+          disabled={busy || setupBusy}
           className="mt-2 h-12 rounded-full bg-primary text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
         >
           {busy
-            ? "Please wait…"
+            ? "Verifying credentials…"
             : mode === "login"
-              ? "Sign in"
-              : mode === "sign-up"
-                ? "Create account"
-                : mode === "forgot-password"
-                  ? "Send reset link"
-                  : "Update password"}
+              ? "Sign in to Flowgrid"
+              : mode === "forgot-password"
+                ? "Request password help"
+                : "Update password"}
         </button>
       </form>
-      <div className="mt-6 text-center text-xs text-muted-foreground">
-        {mode === "login" ? (
-          <>
-            New to TGL?{" "}
-            <Link
-              href={`/auth/sign-up?next=${encodeURIComponent(safeNext)}`}
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              Create an account
-            </Link>
-          </>
-        ) : mode === "sign-up" ? (
-          <>
-            Already registered?{" "}
-            <Link
-              href={`/auth/login?next=${encodeURIComponent(safeNext)}`}
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              Sign in
-            </Link>
-          </>
-        ) : (
+
+      {mode === "login" && needsAdminSetup && (
+        <div className="mt-6 border-t border-border pt-5">
+          <button
+            type="button"
+            onClick={() => setSetupOpen((v) => !v)}
+            className="inline-flex items-center gap-2 text-xs font-medium text-accent hover:underline"
+          >
+            <KeyRound size={14} aria-hidden="true" />
+            <span>
+              {setupOpen
+                ? "Hide First-Run Administrator Setup"
+                : "First-Run Administrator Setup"}
+            </span>
+          </button>
+
+          {setupOpen && (
+            <form onSubmit={handleAdminInitialSetup} className="tgl-subsurface mt-4 space-y-3 rounded-2xl p-4">
+              <p className="text-[11px] leading-5 text-muted-foreground">
+                Configure the initial password for the designated Flowgrid administrator email. This setup locks immediately once claimed.
+              </p>
+              <label className="flex flex-col gap-1.5 text-xs font-medium">
+                Administrator email
+                <input
+                  type="email"
+                  required
+                  value={setupEmail}
+                  onChange={(e) => setSetupEmail(e.target.value)}
+                  placeholder="admin@flowgrid"
+                  className="h-10 rounded-xl border border-border bg-input px-3 text-xs text-foreground outline-none focus:border-accent"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5 text-xs font-medium">
+                Initial admin password
+                <input
+                  type="password"
+                  minLength={8}
+                  required
+                  value={setupPassword}
+                  onChange={(e) => setSetupPassword(e.target.value)}
+                  className="h-10 rounded-xl border border-border bg-input px-3 text-xs text-foreground outline-none focus:border-accent"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5 text-xs font-medium">
+                Confirm admin password
+                <input
+                  type="password"
+                  minLength={8}
+                  required
+                  value={setupPasswordConfirm}
+                  onChange={(e) => setSetupPasswordConfirm(e.target.value)}
+                  className="h-10 rounded-xl border border-border bg-input px-3 text-xs text-foreground outline-none focus:border-accent"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={setupBusy}
+                className="h-10 w-full rounded-full bg-accent px-4 text-xs font-medium text-accent-foreground hover:opacity-90 disabled:opacity-50"
+              >
+                {setupBusy ? "Configuring administrator…" : "Initialize Administrator Account"}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {mode !== "login" && (
+        <div className="mt-6 text-center text-xs text-muted-foreground">
           <Link href="/auth/login" className="font-medium text-foreground underline underline-offset-4">
-            Back to sign in
+            Back to Flowgrid sign in
           </Link>
-        )}
-      </div>
+        </div>
+      )}
+
       <p className="mt-8 border-t border-border pt-5 text-[11px] leading-5 text-muted-foreground">
-        Your enrolled programmes, project submissions, mentor feedback, and internship progress stay saved to your Firebase-authenticated TGL student account.
+        Public registration is disabled. Intern credentials and course assignments are provisioned solely by your Flowgrid administrator.
       </p>
     </section>
   );

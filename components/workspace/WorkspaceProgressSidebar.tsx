@@ -94,7 +94,7 @@ export function WorkspaceProgressSidebar({
 
       <div className="mt-5 border-t border-border pt-4">
         <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-          9-Step Roadmap
+          {progression.totalStepsCount}-Step Roadmap
         </p>
         <ol className="space-y-1.5">
           {progression.steps.map((step) => {

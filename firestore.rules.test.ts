@@ -13,11 +13,12 @@ test("firestore.rules enforces global fail-closed default deny and PII isolation
   assert.ok(!/allow read, write: if true/.test(rulesText), "Must never allow unauthenticated wildcard read/write");
 });
 
-test("firestore.rules locks enrollments, payments, payment_orders, and certificate creation to server SDK", () => {
+test("firestore.rules locks enrollments, intern_accounts, payments, payment_orders, and certificates", () => {
   assert.match(rulesText, /match \/enrollments\/\{enrollmentId\}[\s\S]*allow write: if false;/);
-  assert.match(rulesText, /match \/payments\/\{paymentId\}[\s\S]*allow write: if false;/);
-  assert.match(rulesText, /match \/payment_orders\/\{orderId\}[\s\S]*allow write: if false;/);
-  assert.match(rulesText, /match \/certificates\/\{certificateId\}[\s\S]*allow create, delete: if false;/);
+  assert.match(rulesText, /match \/intern_accounts\/\{internId\}[\s\S]*allow write: if false;/);
+  assert.match(rulesText, /match \/payments\/\{paymentId\}[\s\S]*allow read, write: if false;/);
+  assert.match(rulesText, /match \/payment_orders\/\{orderId\}[\s\S]*allow read, write: if false;/);
+  assert.match(rulesText, /match \/certificates\/\{certificateId\}[\s\S]*allow read, write: if false;/);
 });
 
 test("firestore.rules prevents role escalation, submission tampering after approval, and checks isValidId", () => {
@@ -25,7 +26,7 @@ test("firestore.rules prevents role escalation, submission tampering after appro
   assert.match(rulesText, /incoming\(\)\.role == existing\(\)\.role/);
   assert.match(rulesText, /existing\(\)\.status != 'approved'/);
   assert.match(rulesText, /function isValidId\(id\)/);
-  assert.match(rulesText, /data\.pricePaise >= 49900 && data\.pricePaise <= 199900/);
+  assert.match(rulesText, /data\.pricePaise >= 0 && data\.pricePaise <= 199900/);
 });
 
 test("firebase-blueprint.json documents every critical collection and targets Enterprise named DB schema", () => {
@@ -36,14 +37,11 @@ test("firebase-blueprint.json documents every critical collection and targets En
   assert.ok(blueprint.entities && blueprint.firestore);
   for (const key of [
     "users",
+    "intern_accounts",
     "courses",
-    "internships",
     "enrollments",
     "progress",
     "submissions",
-    "certificates",
-    "payments",
-    "payment_orders",
   ]) {
     assert.ok(
       Object.keys(blueprint.firestore).some((path) => path.includes(key)),

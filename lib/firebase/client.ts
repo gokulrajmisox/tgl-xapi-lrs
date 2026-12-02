@@ -5,14 +5,10 @@ import {
   applyActionCode,
   browserLocalPersistence,
   confirmPasswordReset,
-  createUserWithEmailAndPassword,
   getAuth,
-  GoogleAuthProvider,
-  sendEmailVerification,
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   updatePassword,
   updateProfile,
@@ -46,6 +42,7 @@ export type ClientUserProfile = {
   email: string;
   emailVerified: boolean;
   avatarUrl: string | null;
+  mustChangePassword?: boolean;
 };
 
 export type ServerSessionSnapshot = {
@@ -56,6 +53,8 @@ export type ServerSessionSnapshot = {
     name: string;
     role: "student" | "admin";
     emailVerified: boolean;
+    authProvider?: string;
+    mustChangePassword?: boolean;
   } | null;
 };
 
@@ -133,7 +132,15 @@ export function clearClientUserCaches(): void {
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const k = window.localStorage.key(i);
-      if (k && (k.startsWith("tgl_user_") || k.startsWith("tgl_profile_") || k.startsWith("tgl_workspace_"))) {
+      if (
+        k &&
+        (k.startsWith("tgl_user_") ||
+          k.startsWith("tgl_profile_") ||
+          k.startsWith("tgl_workspace_") ||
+          k.startsWith("fg_user_") ||
+          k.startsWith("fg_profile_") ||
+          k.startsWith("fg_workspace_"))
+      ) {
         keysToRemove.push(k);
       }
     }
@@ -144,7 +151,15 @@ export function clearClientUserCaches(): void {
     const sessionKeysToRemove: string[] = [];
     for (let i = 0; i < window.sessionStorage.length; i += 1) {
       const k = window.sessionStorage.key(i);
-      if (k && (k.startsWith("tgl_user_") || k.startsWith("tgl_profile_") || k.startsWith("tgl_workspace_"))) {
+      if (
+        k &&
+        (k.startsWith("tgl_user_") ||
+          k.startsWith("tgl_profile_") ||
+          k.startsWith("tgl_workspace_") ||
+          k.startsWith("fg_user_") ||
+          k.startsWith("fg_profile_") ||
+          k.startsWith("fg_workspace_"))
+      ) {
         sessionKeysToRemove.push(k);
       }
     }
@@ -410,44 +425,6 @@ export function mapFirebaseAuthError(error: unknown): string {
   }
 }
 
-export async function registerStudentWithEmail(params: {
-  email: string;
-  password: string;
-  fullName?: string;
-  continueUrl?: string;
-}): Promise<{ user: User; verificationSent: boolean }> {
-  const auth = await ensureAuthPersistence();
-  if (auth.currentUser) {
-    clearClientUserCaches();
-    await signOut(auth).catch(() => {});
-    await syncServerSessionCookie(null);
-  }
-  try {
-    const credential = await createUserWithEmailAndPassword(
-      auth,
-      params.email.trim(),
-      params.password,
-    );
-    const trimmedName = params.fullName?.trim();
-    if (trimmedName) {
-      await updateProfile(credential.user, { displayName: trimmedName });
-    }
-    let verificationSent = false;
-    try {
-      await sendEmailVerification(credential.user, {
-        url: params.continueUrl || `${window.location.origin}/auth/login?verified=1`,
-      });
-      verificationSent = true;
-    } catch {
-      verificationSent = false;
-    }
-    await syncServerSessionCookie(credential.user, true);
-    return { user: credential.user, verificationSent };
-  } catch (error) {
-    throw new Error(mapFirebaseAuthError(error));
-  }
-}
-
 export async function loginStudentWithEmail(
   email: string,
   password: string,
@@ -471,31 +448,6 @@ export async function loginStudentWithEmail(
       user: credential.user,
       emailVerified: credential.user.emailVerified,
     };
-  } catch (error) {
-    throw new Error(mapFirebaseAuthError(error));
-  }
-}
-
-export async function signInWithGooglePopup(): Promise<User> {
-  const auth = await ensureAuthPersistence();
-  const previousUid = auth.currentUser?.uid ?? null;
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  try {
-    const result = await signInWithPopup(auth, provider);
-    if (!result.user.emailVerified) {
-      await signOut(auth).catch(() => {});
-      await syncServerSessionCookie(null);
-      throw new Error(
-        "Your Google account email is not verified. Please verify it before continuing.",
-      );
-    }
-    if (previousUid && previousUid !== result.user.uid) {
-      clearClientUserCaches();
-    }
-    await syncServerSessionCookie(result.user, true);
-    await resolveOrCreateUserProfileFromFirestore(result.user).catch(() => {});
-    return result.user;
   } catch (error) {
     throw new Error(mapFirebaseAuthError(error));
   }
@@ -543,19 +495,6 @@ export async function verifyEmailActionCode(oobCode: string): Promise<void> {
       await syncServerSessionCookie(auth.currentUser, true);
       await resolveOrCreateUserProfileFromFirestore(auth.currentUser).catch(() => {});
     }
-  } catch (error) {
-    throw new Error(mapFirebaseAuthError(error));
-  }
-}
-
-export async function resendVerificationForCurrentUser(): Promise<boolean> {
-  const auth = getFirebaseAuth();
-  if (!auth.currentUser) return false;
-  try {
-    await sendEmailVerification(auth.currentUser, {
-      url: `${window.location.origin}/auth/login?verified=1`,
-    });
-    return true;
   } catch (error) {
     throw new Error(mapFirebaseAuthError(error));
   }

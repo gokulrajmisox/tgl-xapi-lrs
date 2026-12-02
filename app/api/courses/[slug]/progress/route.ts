@@ -4,9 +4,11 @@ import { resolveCurrentActor } from "@/lib/certifications/store";
 import {
   completeLessonPracticalExercise,
   recordLastVisitedLesson,
+  saveLessonVideoProgress,
   submitCourseAssignment,
   submitCourseQuiz,
   submitLessonKnowledgeCheck,
+  submitLessonQuiz,
   submitModuleQuiz,
   updateCourseLessonProgress,
 } from "@/lib/courses/store";
@@ -31,6 +33,16 @@ const ProgressBodySchema = z.union([
     action: z.literal("submit_knowledge_check"),
     lessonId: z.string().trim().min(2).max(120),
     selectedIndex: z.number().int().min(0).max(10),
+  }),
+  z.object({
+    action: z.literal("submit_lesson_quiz"),
+    lessonId: z.string().trim().min(2).max(120),
+    answers: z.record(z.string(), z.number().int().min(0).max(10)),
+  }),
+  z.object({
+    action: z.literal("save_video_progress"),
+    lessonId: z.string().trim().min(2).max(120),
+    seconds: z.number().min(0).max(86400),
   }),
   z.object({
     action: z.literal("submit_module_quiz"),
@@ -109,6 +121,32 @@ export async function POST(
       courseSlug: slug,
       lessonId: body.lessonId,
       selectedIndex: body.selectedIndex,
+    });
+    if (res.error) {
+      return NextResponse.json({ error: res.error }, { status: res.statusCode ?? 400 });
+    }
+    return NextResponse.json(res, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if ("action" in body && body.action === "submit_lesson_quiz") {
+    const res = await submitLessonQuiz({
+      userId: actor.user.id,
+      courseSlug: slug,
+      lessonId: body.lessonId,
+      answers: body.answers,
+    });
+    if (res.error) {
+      return NextResponse.json({ error: res.error }, { status: res.statusCode ?? 400 });
+    }
+    return NextResponse.json(res, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if ("action" in body && body.action === "save_video_progress") {
+    const res = await saveLessonVideoProgress({
+      userId: actor.user.id,
+      courseSlug: slug,
+      lessonId: body.lessonId,
+      seconds: body.seconds,
     });
     if (res.error) {
       return NextResponse.json({ error: res.error }, { status: res.statusCode ?? 400 });

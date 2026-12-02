@@ -27,6 +27,7 @@ import {
 export type FirebaseAuthContextValue = {
   user: User | null;
   profile: ClientUserProfile | null;
+  signedIn: boolean;
   loading: boolean;
   configured: boolean;
   isStaff: boolean;
@@ -37,6 +38,7 @@ export type FirebaseAuthContextValue = {
 const FirebaseAuthContext = createContext<FirebaseAuthContextValue>({
   user: null,
   profile: null,
+  signedIn: false,
   loading: false,
   configured: true,
   isStaff: false,
@@ -111,17 +113,38 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
 
       if (nextUser === null) {
         setUser(null);
-        setProfile(null);
         setAuthError(null);
-        activeUidRef.current = null;
 
         try {
           const serverSnap = await fetchServerSessionState();
           if (seq !== syncSeqRef.current) return;
-          if (serverSnap?.authenticated) {
+          if (serverSnap?.authenticated && serverSnap.user) {
+            // Preserve password-authenticated Flowgrid server sessions
+            if (serverSnap.user.authProvider === "password") {
+              activeUidRef.current = serverSnap.user.id;
+              setProfile({
+                uid: serverSnap.user.id,
+                displayName: serverSnap.user.name,
+                role: serverSnap.user.role,
+                cohort:
+                  serverSnap.user.role === "admin"
+                    ? "Platform Administration"
+                    : "Flowgrid Intern",
+                email: serverSnap.user.email,
+                emailVerified: serverSnap.user.emailVerified,
+                avatarUrl: null,
+                mustChangePassword: Boolean(serverSnap.user.mustChangePassword),
+              });
+              return;
+            }
+            activeUidRef.current = null;
+            setProfile(null);
             await syncServerSessionCookie(null);
             if (seq !== syncSeqRef.current) return;
             router.refresh();
+          } else {
+            activeUidRef.current = null;
+            setProfile(null);
           }
         } finally {
           if (seq === syncSeqRef.current) {
@@ -206,6 +229,9 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === "hidden") return;
       const auth = getFirebaseAuth();
       void fetchServerSessionState().then((serverSnap) => {
+        if (serverSnap?.authenticated && serverSnap.user?.authProvider === "password") {
+          return;
+        }
         const clientUid = auth.currentUser?.uid ?? null;
         const serverUid = serverSnap?.authenticated ? serverSnap.user?.id ?? null : null;
         if (clientUid !== serverUid) {
@@ -226,8 +252,11 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   }, [configured, reconcileSession]);
 
   const isStaff = Boolean(
-    user?.emailVerified && isPrivilegedStaffEmail(user.email),
+    (user?.emailVerified && isPrivilegedStaffEmail(user.email)) ||
+      (profile?.role === "admin" && isPrivilegedStaffEmail(profile.email)),
   );
+
+  const signedIn = Boolean(user || profile);
 
   return (
     <FirebaseErrorBoundary>
@@ -235,6 +264,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         value={{
           user,
           profile,
+          signedIn,
           loading,
           configured,
           isStaff,

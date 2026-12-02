@@ -27,7 +27,7 @@ export function sanitizeFirestoreDocId(raw: string, fallbackPrefix = "doc"): str
   return `${fallbackPrefix}_${Date.now()}`.slice(0, 128);
 }
 
-export function sanitizeFirestoreSlug(raw: string, fallback = "tgl-item"): string {
+export function sanitizeFirestoreSlug(raw: string, fallback = "flowgrid-item"): string {
   const cleaned = raw
     .trim()
     .toLowerCase()
@@ -295,7 +295,7 @@ export async function syncMentorReviewToFirestore(
 
     await updateDoc(subRef, {
       status: input.decision,
-      mentorName: input.mentorName.trim().slice(0, 120) || user.displayName || "TGL Mentor",
+      mentorName: input.mentorName.trim().slice(0, 120) || user.displayName || "Flowgrid Mentor",
       mentorFeedback: input.mentorFeedback.trim().slice(0, 2000),
       reviewedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -342,10 +342,10 @@ export type CourseCatalogSyncInput = {
 
 export function buildCourseCatalogPayload(course: CourseCatalogSyncInput) {
   const id = sanitizeFirestoreDocId(course.id, "course");
-  const slug = sanitizeFirestoreSlug(course.slug, "tgl-course");
+  const slug = sanitizeFirestoreSlug(course.slug, "flowgrid-course");
   const title = course.title.trim().slice(0, 160);
   const subtitle = (course.subtitle || course.title).trim().slice(0, 600);
-  const pricePaise = Math.max(49900, Math.min(199900, Math.round(course.pricePaise)));
+  const pricePaise = Math.max(0, Math.round(course.pricePaise));
 
   if (title.length < 3 || subtitle.length < 3) {
     return null;

@@ -8,22 +8,17 @@ import {
 
 const TemplateSchema = z.object({
   templateKey: z.enum([
-    "purchase_initiated",
     "enrollment_confirmed",
-    "payment_success",
-    "payment_failed",
-    "payment_refunded",
-    "certificate_issued",
-    "certificate_ready",
+    "intern_invited",
     "internship_approved",
-    "internship_eligibility_confirmed",
+    "password_reset_notice",
   ]),
   subjectTemplate: z.string().trim().min(3).max(200),
   bodyTemplate: z.string().trim().min(10).max(4000),
 });
 
-export async function GET() {
-  const auth = await requireAdminActor();
+export async function GET(request: Request) {
+  const auth = await requireAdminActor(request);
   if (auth.error) return NextResponse.json({ error: auth.error.message }, { status: auth.error.status });
 
   const templates = await listEmailTemplates();
@@ -31,7 +26,7 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  const auth = await requireAdminActor();
+  const auth = await requireAdminActor(request);
   if (auth.error) return NextResponse.json({ error: auth.error.message }, { status: auth.error.status });
 
   const parsed = TemplateSchema.safeParse(await request.json().catch(() => null));

@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import type { LearningNode, ProjectBrief } from "@/lib/learning-graph";
-import type { NodeProgressState } from "@/lib/learning-workspace-store";
+import type { NodeProgressState } from "@/lib/learning-workspace-types";
 
 type ViewMode = "map" | "list";
 

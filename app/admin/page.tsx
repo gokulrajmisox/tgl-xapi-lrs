@@ -11,15 +11,17 @@ import { listCoursesCatalog } from "@/lib/courses/store";
 import { getMentorConsoleDataAsync } from "@/lib/learning-workspace-store";
 
 export const metadata = {
-  title: "Admin Operations — Touch Grass Later",
+  title: "Admin Console — Flowgrid Learning",
   description:
-    "Manage cohorts, bundled Programmes with single INR fees (₹499–₹1,999), included internships & certificates, Razorpay payments, and email delivery.",
+    "Flowgrid Learning administration console for managing intern accounts, course assignments, Final Project reviews, and the Creative Web Development curriculum.",
 };
 
-type AdminSection = "overview" | "courses" | "payments" | "emails";
+export type AdminSection = "overview" | "interns" | "reviews" | "curriculum";
 
 function normalizeSection(raw?: string): AdminSection {
-  if (raw === "courses" || raw === "payments" || raw === "emails") return raw;
+  if (raw === "interns") return "interns";
+  if (raw === "reviews" || raw === "projects") return "reviews";
+  if (raw === "curriculum" || raw === "courses") return "curriculum";
   return "overview";
 }
 
@@ -28,26 +30,33 @@ export default async function AdminHomePage({
 }: {
   searchParams: Promise<{ section?: string }>;
 }) {
-  const { user, configured } = await resolveCurrentActor();
+  const { user } = await resolveCurrentActor();
 
-  if (configured && !user) {
+  if (!user) {
     redirect("/auth/login?next=/admin");
   }
+  if (user.mustChangePassword) {
+    redirect("/auth/change-password");
+  }
 
-  if (configured && (!user || user.role !== "admin" || !isPrivilegedStaffEmail(user.email))) {
+  if (user.role !== "admin" || !isPrivilegedStaffEmail(user.email)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
         <section className="tgl-glass max-w-lg rounded-2xl p-8">
-          <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">TGL / Admin</p>
-          <h1 className="mt-4 text-3xl font-medium tracking-[-0.06em]">
-            Administrator claim required.
+          <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            Flowgrid Learning / Admin
+          </p>
+          <h1 className="mt-4 text-3xl font-medium tracking-[-0.05em]">
+            Administrator access required.
           </h1>
           <p className="mt-4 text-sm leading-6 text-muted-foreground">
-            This account does not hold the Firebase Authentication server-verified claim{" "}
-            <code className="text-[var(--accent)]">role=admin</code>.
+            Your account does not hold the server-verified administrator role required to manage Flowgrid interns or review projects.
           </p>
-          <Link href="/learn" className="mt-6 inline-flex text-xs text-[var(--accent)] underline underline-offset-4">
-            Return to Student Workspace
+          <Link
+            href="/learn"
+            className="mt-6 inline-flex text-xs text-[var(--accent)] underline underline-offset-4"
+          >
+            Return to My Learning
           </Link>
         </section>
       </main>
@@ -57,7 +66,7 @@ export default async function AdminHomePage({
   const params = await searchParams;
   const initialSection = normalizeSection(params.section);
   const [initialCourses, mentorData, directoryUsers] = await Promise.all([
-    listCoursesCatalog(user?.id ?? null, true),
+    listCoursesCatalog(user.id, true),
     getMentorConsoleDataAsync(),
     listAdminDirectoryUsers(),
   ]);
@@ -65,16 +74,20 @@ export default async function AdminHomePage({
   return (
     <RoleShell
       role="admin"
-      title="Platform administration"
-      subtitle="Programmes & single INR pricing (₹499–₹1,999), included internships & certificates, Razorpay payments, and email console"
-      primaryAction={{ label: "Browse Programmes", href: "/programmes" }}
+      title="Flowgrid Admin Console"
+      subtitle="Manage authorized intern access, review Final Project live sites, and curate Creative Web Development modules"
+      primaryAction={{
+        label: "Open Course Workspace",
+        href: "/courses/creative-web-development",
+      }}
     >
       <AdminOperationsClient
         key={initialSection}
-        isSandbox={Boolean(user?.isSandbox)}
+        adminName={user.name || "Gokul Raj"}
         initialSection={initialSection}
         initialCourses={initialCourses}
         initialCohorts={mentorData.cohorts}
+        initialSubmissions={mentorData.submissions}
         initialUsers={directoryUsers}
       />
     </RoleShell>

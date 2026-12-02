@@ -4,14 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Award,
   BookOpen,
+  FolderGit2,
   GraduationCap,
-  Home,
-  LayoutGrid,
+  KeyRound,
   Loader2,
   Menu,
-  MessageSquare,
   Shield,
   User,
   Users,
@@ -27,31 +25,26 @@ export type AppRole = "student" | "mentor" | "admin";
 type NavItem = {
   label: string;
   href: string;
-  icon: typeof Home;
+  icon: typeof GraduationCap;
 };
 
-const STUDENT_NAV: NavItem[] = [
-  { label: "Home", href: "/", icon: Home },
-  { label: "Explore", href: "/programmes", icon: BookOpen },
-  { label: "My Learning", href: "/learn", icon: GraduationCap },
-  { label: "Certificates", href: "/certificates", icon: Award },
-  { label: "Profile", href: "/profile", icon: User },
-];
+const COURSE_HREF = "/courses/creative-web-development";
 
-const MENTOR_NAV: NavItem[] = [
-  { label: "Review Queue", href: "/mentor", icon: MessageSquare },
-  { label: "Assigned Learners", href: "/mentor#learners", icon: Users },
-  { label: "Explore Programmes", href: "/programmes", icon: BookOpen },
-  { label: "Certificates", href: "/certificates", icon: Award },
-  { label: "Admin Console", href: "/admin", icon: Shield },
+const STUDENT_NAV: NavItem[] = [
+  { label: "Dashboard", href: "/learn", icon: GraduationCap },
+  { label: "Creative Web Course", href: COURSE_HREF, icon: BookOpen },
+  { label: "Skill Constellation", href: "/learn?tab=universe", icon: FolderGit2 },
+  { label: "Learning Roadmap", href: "/learn?tab=roadmap", icon: BookOpen },
+  { label: "Profile", href: "/profile", icon: User },
+  { label: "Change Password", href: "/auth/change-password", icon: KeyRound },
 ];
 
 const ADMIN_NAV: NavItem[] = [
-  { label: "Admin Home", href: "/admin", icon: Shield },
-  { label: "Programmes & Pricing", href: "/admin?section=courses", icon: BookOpen },
-  { label: "Payments & Certs", href: "/admin?section=payments", icon: Award },
-  { label: "Email Testing", href: "/admin?section=emails", icon: MessageSquare },
-  { label: "Programme Catalog", href: "/programmes", icon: LayoutGrid },
+  { label: "Admin Overview", href: "/admin", icon: Shield },
+  { label: "Intern Access", href: "/admin?section=interns", icon: Users },
+  { label: "Project Reviews", href: "/admin?section=reviews", icon: FolderGit2 },
+  { label: "Course Curriculum", href: "/admin?section=courses", icon: BookOpen },
+  { label: "Creative Web Course", href: COURSE_HREF, icon: GraduationCap },
 ];
 
 export function RoleShell({
@@ -70,36 +63,25 @@ export function RoleShell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { user, loading: authLoading, isStaff, configured } = useFirebaseAuth();
+  const { signedIn, loading: authLoading, isStaff, configured } = useFirebaseAuth();
 
   useEffect(() => {
     if (!configured || authLoading) return;
     if ((role === "mentor" || role === "admin") && !isStaff) {
-      router.replace(user ? "/learn" : "/auth/login");
+      router.replace(signedIn ? "/learn" : "/auth/login");
     }
-  }, [authLoading, configured, isStaff, role, router, user]);
+  }, [authLoading, configured, isStaff, role, router, signedIn]);
 
   const effectiveRole: AppRole =
-    role === "mentor" && isStaff
-      ? "mentor"
-      : role === "admin" && isStaff
-        ? "admin"
-        : "student";
+    (role === "mentor" || role === "admin") && isStaff ? "admin" : "student";
 
-  const navItems =
-    effectiveRole === "mentor"
-      ? MENTOR_NAV
-      : effectiveRole === "admin"
-        ? ADMIN_NAV
-        : STUDENT_NAV;
+  const navItems = effectiveRole === "admin" ? ADMIN_NAV : STUDENT_NAV;
 
   const isActive = (href: string) => {
     const clean = href.split("#")[0].split("?")[0];
-    if (clean === "/") return pathname === "/";
-    if (clean === "/learn" && pathname === "/learn") return true;
-    if (clean === "/mentor" && pathname === "/mentor") return true;
-    if (clean === "/admin" && pathname === "/admin") return true;
-    if (clean !== "/learn" && clean !== "/mentor" && clean !== "/admin") {
+    if (clean === "/learn" && pathname === "/learn" && !href.includes("?")) return true;
+    if (clean === "/admin" && pathname === "/admin" && !href.includes("?")) return true;
+    if (clean !== "/learn" && clean !== "/admin") {
       return pathname === clean || pathname.startsWith(`${clean}/`);
     }
     return false;
@@ -107,39 +89,37 @@ export function RoleShell({
 
   const roleSwitchLinks: Array<{ id: AppRole; label: string; href: string }> = isStaff
     ? [
-        { id: "student", label: "Student", href: "/learn" },
-        { id: "mentor", label: "Mentor", href: "/mentor" },
-        { id: "admin", label: "Admin", href: "/admin" },
+        { id: "student", label: "Intern View", href: "/learn" },
+        { id: "admin", label: "Admin Console", href: "/admin" },
       ]
     : [];
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {/* Desktop Persistent Role-Aware Sidebar */}
       <aside
         aria-label="Workspace navigation"
         className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col justify-between border-r border-sidebar-border bg-sidebar px-4 pt-6 pb-8 backdrop-blur-xl lg:flex"
       >
         <div className="space-y-6">
           <Link
-            href="/"
+            href={isStaff ? "/admin" : "/learn"}
             className="flex shrink-0 items-center gap-3 px-2 whitespace-nowrap"
-            aria-label="Touch Grass Later home"
+            aria-label="Flowgrid Learning workspace home"
           >
-            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-foreground/20 text-[10px] font-semibold tracking-[-0.08em] text-foreground">
-              TG
+            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-foreground/20 text-[10px] font-semibold tracking-[-0.06em] text-foreground">
+              FG
             </span>
-            <span className="text-[11px] font-semibold tracking-[0.17em] text-foreground">
-              TOUCH GRASS LATER
+            <span className="text-[11px] font-semibold tracking-[0.16em] text-foreground">
+              FLOWGRID LEARNING
             </span>
           </Link>
 
           {roleSwitchLinks.length > 0 && (
             <div className="border-t border-sidebar-border pt-5">
               <p className="px-2 text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-                Role workspace
+                Workspace view
               </p>
-              <div className="mt-2 grid grid-cols-3 gap-1 rounded-xl border border-border bg-background/60 p-1">
+              <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl border border-border bg-background/60 p-1">
                 {roleSwitchLinks.map((item) => (
                   <Link
                     key={item.id}
@@ -196,7 +176,7 @@ export function RoleShell({
                 <Loader2 size={12} className="animate-spin" aria-hidden="true" />
                 Verifying session…
               </span>
-            ) : user ? (
+            ) : signedIn ? (
               <SignOutButton />
             ) : (
               <Link
@@ -210,13 +190,15 @@ export function RoleShell({
         </div>
       </aside>
 
-      {/* Mobile Compact Header */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-sidebar/90 px-4 backdrop-blur-xl lg:hidden">
-        <Link href="/" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
+        <Link
+          href={isStaff ? "/admin" : "/learn"}
+          className="flex shrink-0 items-center gap-2.5 whitespace-nowrap"
+        >
           <span className="grid size-7 place-items-center rounded-full border border-foreground/20 text-[10px] font-semibold">
-            TG
+            FG
           </span>
-          <span className="text-[11px] font-semibold tracking-[0.15em]">TGL</span>
+          <span className="text-[11px] font-semibold tracking-[0.15em]">FLOWGRID</span>
         </Link>
         <div className="flex items-center gap-2">
           <ThemeSwitcher variant="compact" />
@@ -232,7 +214,6 @@ export function RoleShell({
         </div>
       </header>
 
-      {/* Mobile Drawer */}
       {drawerOpen && (
         <div
           role="dialog"
@@ -243,9 +224,9 @@ export function RoleShell({
           {roleSwitchLinks.length > 0 && (
             <>
               <p className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-                Switch role
+                Switch view
               </p>
-              <div className="mt-2 grid grid-cols-3 gap-2">
+              <div className="mt-2 grid grid-cols-2 gap-2">
                 {roleSwitchLinks.map((item) => (
                   <Link
                     key={item.id}
@@ -281,16 +262,13 @@ export function RoleShell({
             })}
           </nav>
 
-          <div className="mt-5 border-t border-border pt-4">
-            <p className="mb-2 text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-              Appearance
-            </p>
+          <div className="mt-5 flex items-center justify-between border-t border-border pt-4">
             <ThemeSwitcher variant="segmented" />
+            {signedIn && <SignOutButton />}
           </div>
         </div>
       )}
 
-      {/* Main Content Area */}
       <div className="lg:pl-64">
         <div className="hidden items-center justify-between gap-6 border-b border-border bg-background/60 px-8 py-5 backdrop-blur-md lg:flex">
           <div className="min-w-0">
@@ -325,31 +303,23 @@ export function RoleShell({
         </div>
       </div>
 
-      {/* Compact Mobile Bottom Nav Bar */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid h-14 grid-cols-4 border-t border-border bg-sidebar/95 backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid h-14 grid-cols-3 border-t border-border bg-sidebar/95 backdrop-blur-xl lg:hidden"
       >
         <Link
-          href={role === "mentor" ? "/mentor" : role === "admin" ? "/admin" : "/learn"}
+          href={effectiveRole === "admin" ? "/admin" : "/learn"}
           className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-[10px] text-foreground/80 hover:text-foreground"
         >
           <GraduationCap size={16} aria-hidden="true" />
-          <span>{role === "student" ? "My Learning" : "Home"}</span>
+          <span>{effectiveRole === "admin" ? "Admin" : "Dashboard"}</span>
         </Link>
         <Link
-          href="/programmes"
+          href={COURSE_HREF}
           className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-[10px] text-foreground/80 hover:text-foreground"
         >
           <BookOpen size={16} aria-hidden="true" />
-          <span>Explore</span>
-        </Link>
-        <Link
-          href="/certificates"
-          className="flex min-h-11 flex-col items-center justify-center gap-0.5 text-[10px] text-foreground/80 hover:text-foreground"
-        >
-          <Award size={16} aria-hidden="true" />
-          <span>Certificates</span>
+          <span>Course</span>
         </Link>
         <Link
           href="/profile"

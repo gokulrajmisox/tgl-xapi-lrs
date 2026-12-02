@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, PlayCircle, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, PlayCircle, Sparkles } from "lucide-react";
 import type { PublicCourseSummary } from "@/lib/courses/store";
 import type { UnifiedProgrammeProgression } from "@/lib/learning/progression";
 
@@ -9,13 +9,11 @@ export function LearningWorkspaceHeader({
   course,
   progression,
   enrolledAt,
-  hasInternshipApplication,
   onContinueLearning,
 }: {
   course: PublicCourseSummary;
   progression: UnifiedProgrammeProgression;
   enrolledAt: string | null;
-  hasInternshipApplication: boolean;
   onContinueLearning: () => void;
 }) {
   const joinedLabel = enrolledAt
@@ -24,7 +22,7 @@ export function LearningWorkspaceHeader({
         month: "short",
         year: "numeric",
       })
-    : "Active enrolment";
+    : "Active assignment";
 
   return (
     <header className="tgl-glass rounded-3xl p-6 sm:p-8">
@@ -38,11 +36,11 @@ export function LearningWorkspaceHeader({
         </Link>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           <span className="font-medium text-accent">
-            {course.category} · Course + {course.internshipDurationWeeks}-Week Internship
+            {course.category} · {course.moduleCount} Modules · {course.lessonCount} Lessons
           </span>
           <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 size={12} aria-hidden="true" />
-            Enrolled {hasInternshipApplication ? "· Internship Active" : ""}
+            Assigned Flowgrid Academy
           </span>
         </div>
       </div>
@@ -57,14 +55,14 @@ export function LearningWorkspaceHeader({
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span>
-              Joined On: <strong className="tabular-nums text-foreground">{joinedLabel}</strong>
+              Assigned On: <strong className="tabular-nums text-foreground">{joinedLabel}</strong>
             </span>
             <span>
               Lead Mentor: <strong className="text-foreground">{course.mentorName}</strong>
             </span>
-            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
-              <ShieldCheck size={13} aria-hidden="true" />
-              Certificate included (₹0 extra)
+            <span className="inline-flex items-center gap-1 text-accent">
+              <Sparkles size={13} aria-hidden="true" />
+              Final Project Gate
             </span>
           </div>
         </div>

@@ -37,12 +37,20 @@ const ActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("submit_project"),
     projectSlug: z.string().min(1).max(120),
+    customProjectTitle: z.string().trim().min(3, "Provide a project title").max(160).optional(),
     githubUrl: z.string().url("Provide a valid GitHub repository URL").optional(),
     artifactUrl: z.string().url("Provide a valid repository URL").optional(),
     deploymentUrl: z
       .string()
       .trim()
       .url("Provide a valid live deployment URL")
+      .optional()
+      .or(z.literal("")),
+    technologiesUsed: z.array(z.string().trim().min(1).max(60)).max(20).optional().default([]),
+    presentationVideoUrl: z
+      .string()
+      .trim()
+      .url("Provide a valid presentation video URL")
       .optional()
       .or(z.literal("")),
     supportingEvidence: z.string().trim().max(1200).optional().default(""),
@@ -204,8 +212,11 @@ export async function POST(request: Request) {
       learnerName: actor.name,
       learnerEmail: actor.email,
       projectSlug: input.projectSlug,
+      customProjectTitle: input.customProjectTitle,
       githubUrl,
       deploymentUrl: input.deploymentUrl || null,
+      technologiesUsed: input.technologiesUsed ?? [],
+      presentationVideoUrl: input.presentationVideoUrl || null,
       supportingEvidence: input.supportingEvidence || null,
       supportingFiles: input.supportingFiles ?? [],
       artifactUrl: githubUrl,

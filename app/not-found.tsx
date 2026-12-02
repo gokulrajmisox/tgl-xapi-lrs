@@ -5,9 +5,9 @@ import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
 
 export const metadata: Metadata = {
-  title: "Page Not Found — Touch Grass Later",
+  title: "Page Not Found — Flowgrid Learning",
   description:
-    "The page you requested could not be found. Return to Touch Grass Later programmes or My Learning.",
+    "The page you requested could not be found. Return to Flowgrid Learning or your Creative Web Development course.",
 };
 
 export default function NotFound() {
@@ -26,20 +26,20 @@ export default function NotFound() {
             We couldn&apos;t find that page.
           </h1>
           <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-muted-foreground">
-            The route may have moved or the link may be mistyped. Head back to our bundled internship programmes or resume your learning roadmap.
+            The route may have moved or is restricted. Return to your Flowgrid Learning dashboard or open the Creative Web Development studio course.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
-              href="/programmes"
+              href="/courses/creative-web-development"
               className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
-              Explore Programmes <ArrowUpRight size={14} aria-hidden="true" />
+              Open Course <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
             <Link
-              href="/"
+              href="/learn"
               className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-5 py-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/30"
             >
-              <ArrowLeft size={14} aria-hidden="true" /> Back Home
+              <ArrowLeft size={14} aria-hidden="true" /> My Learning
             </Link>
           </div>
         </section>

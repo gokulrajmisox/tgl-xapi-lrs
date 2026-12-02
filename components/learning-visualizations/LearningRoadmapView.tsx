@@ -5,17 +5,17 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowRight,
-  Award,
   BookOpen,
-  Briefcase,
   CheckCircle2,
   Compass,
   FolderGit2,
   Lock,
   PlayCircle,
   Sparkles,
+  Trophy,
 } from "lucide-react";
 import type { ProgrammeRoadmapTrack } from "@/lib/learning/skills-universe";
+import { formatProjectStatusLabel } from "@/lib/learning-workspace-types";
 
 export function LearningRoadmapView({
   roadmaps,
@@ -35,7 +35,7 @@ export function LearningRoadmapView({
   if (!activeRoadmap) {
     return (
       <div className="tgl-glass rounded-3xl p-8 text-center text-xs text-muted-foreground">
-        No programmes loaded yet. Explore the catalog to begin a structured roadmap.
+        No active course assigned yet. Contact your Flowgrid administrator for curriculum access.
       </div>
     );
   }
@@ -44,7 +44,7 @@ export function LearningRoadmapView({
 
   return (
     <div className="space-y-6">
-      {/* Programme Selector Strip */}
+      {/* Course Header Selector Strip */}
       <div className="tgl-glass space-y-4 rounded-3xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -52,7 +52,7 @@ export function LearningRoadmapView({
               Interactive Learning Roadmap
             </h2>
             <p className="text-xs text-muted-foreground">
-              Select a programme to inspect every module milestone, quiz result, skill unlocked, capstone review, and certificate path.
+              Inspect all 8 Creative Web Development modules, interactive exercises, checkpoint quizzes, unlocked skills, and your final website deliverable.
             </p>
           </div>
           <Link
@@ -60,64 +60,64 @@ export function LearningRoadmapView({
             className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-accent px-4 py-2 text-xs font-medium text-accent-foreground transition-opacity hover:opacity-90"
           >
             <PlayCircle size={13} aria-hidden="true" />
-            {activeRoadmap.enrolled ? "Open Full Workspace" : "Preview & Enrol"}
+            {activeRoadmap.enrolled ? "Open Course Workspace" : "Access Restricted"}
           </Link>
         </div>
 
-        <div
-          role="group"
-          aria-label="Select programme roadmap"
-          className="tgl-subsurface grid gap-1.5 rounded-2xl p-1.5 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          {roadmaps.map((rm) => {
-            const selected = rm.courseSlug === activeRoadmap.courseSlug;
-            return (
-              <button
-                key={rm.courseId}
-                type="button"
-                onClick={() => setSelectedCourseSlug(rm.courseSlug)}
-                aria-pressed={selected}
-                className={`inline-flex min-h-9 items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                  selected
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-1.5 truncate">
-                  {rm.enrolled ? (
-                    <CheckCircle2
-                      size={12}
-                      className={
-                        rm.overallProgressPercent === 100
-                          ? "shrink-0 text-emerald-400"
-                          : selected
-                            ? "shrink-0 text-primary-foreground"
-                            : "shrink-0 text-accent"
-                      }
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Lock size={12} className="shrink-0" aria-hidden="true" />
-                  )}
-                  <span className="truncate">
-                    {rm.courseTitle.replace(" Internship Programme", "")}
+        {roadmaps.length > 1 && (
+          <div
+            role="group"
+            aria-label="Select course roadmap"
+            className="tgl-subsurface grid gap-1.5 rounded-2xl p-1.5 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            {roadmaps.map((rm) => {
+              const selected = rm.courseSlug === activeRoadmap.courseSlug;
+              return (
+                <button
+                  key={rm.courseId}
+                  type="button"
+                  onClick={() => setSelectedCourseSlug(rm.courseSlug)}
+                  aria-pressed={selected}
+                  className={`inline-flex min-h-9 items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                    selected
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5 truncate">
+                    {rm.enrolled ? (
+                      <CheckCircle2
+                        size={12}
+                        className={
+                          rm.overallProgressPercent === 100
+                            ? "shrink-0 text-emerald-400"
+                            : selected
+                              ? "shrink-0 text-primary-foreground"
+                              : "shrink-0 text-accent"
+                        }
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Lock size={12} className="shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{rm.courseTitle}</span>
                   </span>
-                </span>
-                <span className="shrink-0 font-mono text-[11px] tabular-nums opacity-80">
-                  {rm.enrolled ? `${rm.overallProgressPercent}%` : "Locked"}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums opacity-80">
+                    {rm.enrolled ? `${rm.overallProgressPercent}%` : "Restricted"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Programme Header Metrics Bar */}
+      {/* Course Header Metrics Bar */}
       <div className="tgl-glass rounded-3xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <p className="text-[11px] font-medium text-accent">
-              {activeRoadmap.category} · {activeRoadmap.enrolled ? "Active Enrolment" : "Locked Preview"}
+              {activeRoadmap.category} · {activeRoadmap.enrolled ? "Assigned to You" : "Restricted"}
             </p>
             <h3 className="text-xl font-semibold tracking-[-0.03em] text-foreground">
               {activeRoadmap.courseTitle}
@@ -139,9 +139,9 @@ export function LearningRoadmapView({
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-muted-foreground">Internship Sprints</p>
+              <p className="text-[11px] text-muted-foreground">Final Project</p>
               <p className="font-mono font-semibold text-foreground">
-                {activeRoadmap.approvedInternshipTasks}/{activeRoadmap.totalInternshipTasks}
+                {formatProjectStatusLabel(activeRoadmap.projectStatus)}
               </p>
             </div>
           </div>
@@ -158,14 +158,12 @@ export function LearningRoadmapView({
         </div>
       </div>
 
-      {/* Connected Vertical Animated Path of Modules -> Project -> Certificate */}
+      {/* Connected Vertical Animated Path of Modules -> Final Project -> Course Completed */}
       <div className="relative pl-6 sm:pl-9">
-        {/* Background static vertical line */}
         <div
           aria-hidden="true"
           className="absolute bottom-6 left-3 top-6 w-0.5 rounded-full bg-border sm:left-4"
         />
-        {/* Animated vertical progress fill */}
         <motion.div
           aria-hidden="true"
           className="absolute left-3 top-6 w-0.5 origin-top rounded-full bg-accent sm:left-4"
@@ -188,7 +186,6 @@ export function LearningRoadmapView({
 
             return (
               <li key={mod.moduleId} className="relative">
-                {/* Node Circle */}
                 <span
                   aria-hidden="true"
                   className={`absolute -left-[22px] top-6 grid size-6 place-items-center rounded-full border-2 text-[10px] font-bold shadow-sm sm:-left-[29px] ${nodeTone}`}
@@ -223,7 +220,7 @@ export function LearningRoadmapView({
                         ? mod.status === "completed"
                           ? "Review Module"
                           : "Study Module"
-                        : "Preview"}
+                        : "Restricted"}
                       <ArrowRight size={12} aria-hidden="true" />
                     </Link>
                   </div>
@@ -319,7 +316,7 @@ export function LearningRoadmapView({
             );
           })}
 
-          {/* Project Milestone Node */}
+          {/* Final Project Milestone Node */}
           <li className="relative">
             <span
               aria-hidden="true"
@@ -337,27 +334,20 @@ export function LearningRoadmapView({
             <article className="tgl-glass flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5 sm:p-6">
               <div className="space-y-1">
                 <p className="font-mono text-[11px] font-semibold text-accent">
-                  Capstone Milestone · {activeRoadmap.projectStatus.replaceAll("_", " ")}
+                  Final Capstone Deliverable · {formatProjectStatusLabel(activeRoadmap.projectStatus)}
                 </p>
                 <h4 className="text-base font-semibold text-foreground">
                   {activeRoadmap.projectTitle}
                 </h4>
-                {activeRoadmap.projectFeedback ? (
-                  <p className="text-xs text-muted-foreground">
-                    Mentor review: {activeRoadmap.projectFeedback}
-                  </p>
-                ) : (
-                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Briefcase size={12} className="text-accent" aria-hidden="true" />
-                    Pairs with {activeRoadmap.internshipTitle} (
-                    {activeRoadmap.approvedInternshipTasks}/{activeRoadmap.totalInternshipTasks}{" "}
-                    tasks approved)
-                  </p>
-                )}
+                <p className="text-xs text-muted-foreground">
+                  {activeRoadmap.projectFeedback
+                    ? `Admin review: ${activeRoadmap.projectFeedback}`
+                    : "Deploy your flagship interactive website, push clean source code to GitHub, and submit for administrator review."}
+                </p>
               </div>
 
               <Link
-                href={`/programmes/${activeRoadmap.courseSlug}#project-build`}
+                href={`/courses/${activeRoadmap.courseSlug}#roadmap-step-project_submitted`}
                 className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground"
               >
                 {projectDone ? "View Approved Project" : "Open Project Brief"}
@@ -366,43 +356,39 @@ export function LearningRoadmapView({
             </article>
           </li>
 
-          {/* Official Certificate Milestone Node */}
+          {/* Course Completion Milestone Node */}
           <li className="relative">
             <span
               aria-hidden="true"
               className={`absolute -left-[22px] top-6 grid size-6 place-items-center rounded-full border-2 shadow-sm sm:-left-[29px] ${
-                activeRoadmap.certificateIssued
+                activeRoadmap.courseCompleted
                   ? "border-emerald-500 bg-emerald-500 text-white"
                   : "border-border bg-card text-muted-foreground"
               }`}
             >
-              <Award size={12} />
+              <Trophy size={12} />
             </span>
 
             <article className="tgl-glass flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5 sm:p-6">
               <div className="space-y-1">
                 <p className="font-mono text-[11px] font-semibold text-accent">
-                  Final Credential · {activeRoadmap.certificateIssued ? "Issued" : "Locked until approval"}
+                  Academy Completion · {activeRoadmap.courseCompleted ? "Course Completed" : "In Progress"}
                 </p>
                 <h4 className="text-base font-semibold text-foreground">
-                  Included Internship Completion Certificate (₹0 extra)
+                  Creative Web Development Readiness
                 </h4>
                 <p className="text-xs text-muted-foreground">
-                  {activeRoadmap.certificateIssued && activeRoadmap.certificateId
-                    ? `Credential ${activeRoadmap.certificateId} verified and ready for PDF download.`
-                    : "Unlocks automatically upon module completion, project approval, and internship review."}
+                  {activeRoadmap.courseCompleted
+                    ? "All 8 modules, quizzes, practical exercises, and your final interactive website have been approved."
+                    : "Complete every module quiz, exercise, and earn administrator approval on your final project."}
                 </p>
               </div>
 
               <Link
-                href={
-                  activeRoadmap.certificateIssued
-                    ? "/certificates"
-                    : `/programmes/${activeRoadmap.courseSlug}#certificate-claim`
-                }
+                href={`/courses/${activeRoadmap.courseSlug}`}
                 className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:border-foreground/30"
               >
-                {activeRoadmap.certificateIssued ? "View Certificate" : "Inspect Requirements"}
+                Open Workspace
                 <ArrowRight size={12} aria-hidden="true" />
               </Link>
             </article>

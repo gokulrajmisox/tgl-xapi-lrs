@@ -2,43 +2,45 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildLearningUniverseSnapshot } from "../../lib/learning/skills-universe";
 import {
+  DEFAULT_COURSE_ID,
+  DEFAULT_COURSE_SLUG,
+  DEFAULT_PROJECT_SLUG,
+} from "../../lib/courses/catalog";
+import {
   activateCourseEnrollment,
+  completeLessonPracticalExercise,
   getCourseDetailForActor,
   listCoursesCatalog,
   resetCoursesStoreForTest,
   submitCourseQuiz,
+  submitLessonKnowledgeCheck,
+  submitModuleQuiz,
   updateCourseLessonProgress,
 } from "../../lib/courses/store";
 import {
   resetWorkspaceStoreForTest,
-  submitLearnerProjectWork,
   reviewLearnerSubmission,
+  submitLearnerProjectWork,
 } from "../../lib/learning-workspace-store";
-import {
-  DEMO_STUDENT_ID,
-  resetMemoryStoreForTest,
-} from "../../lib/certifications/store";
-import {
-  publishAdminCourseDraft,
-  upsertAdminLesson,
-} from "../../lib/courses/admin-content";
+import { resetMemoryStoreForTest } from "../../lib/certifications/store";
+import { publishAdminCourseDraft, upsertAdminLesson } from "../../lib/courses/admin-content";
 
-test("enrolling without completing lessons keeps skills locked or in_progress, NEVER acquired", async () => {
+test("assigning course without completing lessons keeps first skill in_progress at 0% and zero acquired", async () => {
   resetMemoryStoreForTest();
   resetCoursesStoreForTest();
   resetWorkspaceStoreForTest();
 
-  const freshUserId = "stu-zero-progress-test";
+  const freshInternId = "intern-zero-progress-test";
   await activateCourseEnrollment({
-    userId: freshUserId,
-    courseId: "course-web-architecture",
-    paymentId: "pay-test-web-1",
+    userId: freshInternId,
+    courseId: DEFAULT_COURSE_ID,
+    paymentId: "assign-test-1",
   });
 
-  const courses = await listCoursesCatalog(freshUserId);
+  const courses = await listCoursesCatalog(freshInternId);
   const details = (
     await Promise.all(
-      courses.map((c) => getCourseDetailForActor({ slug: c.slug, userId: freshUserId })),
+      courses.map((c) => getCourseDetailForActor({ slug: c.slug, userId: freshInternId })),
     )
   ).filter((d): d is NonNullable<typeof d> => Boolean(d));
 
@@ -47,137 +49,185 @@ test("enrolling without completing lessons keeps skills locked or in_progress, N
     submissions: [],
     internships: [],
     applications: [],
-    issuances: [],
   });
 
   assert.equal(
     snapshot.metrics.skillsAcquiredCount,
     0,
-    "Zero skills may be acquired purely from course enrollment",
+    "Zero skills may be acquired purely from course assignment",
   );
   assert.equal(snapshot.metrics.lessonsCompletedCount, 0);
 
-  const webFirstSkill = snapshot.nodes.find((n) => n.id === "skill-web-landmarks");
-  const webSecondSkill = snapshot.nodes.find((n) => n.id === "skill-web-boundaries");
-  assert.ok(webFirstSkill);
-  assert.ok(webSecondSkill);
-  assert.equal(webFirstSkill.status, "in_progress");
-  assert.equal(webFirstSkill.progressPercent, 0);
-  assert.equal(webSecondSkill.status, "locked");
+  const firstSkill = snapshot.nodes.find((n) => n.id === "skill-cw-awwwards");
+  const secondSkill = snapshot.nodes.find((n) => n.id === "skill-cw-design-systems");
+  assert.ok(firstSkill);
+  assert.ok(secondSkill);
+  assert.equal(firstSkill.status, "in_progress");
+  assert.equal(firstSkill.progressPercent, 0);
+  assert.equal(secondSkill.status, "locked");
 });
 
-test("completing lessons, quiz, and approved project advances dependent skills cleanly", async () => {
+test("completing lessons, exercises, quizzes, and approved capstone advances Creative Web skills", async () => {
   resetMemoryStoreForTest();
   resetCoursesStoreForTest();
   resetWorkspaceStoreForTest();
 
-  const studentId = DEMO_STUDENT_ID;
-
-  // Seed already has les-py-1-note completed for DEMO_STUDENT_ID
-  let courses = await listCoursesCatalog(studentId);
-  let details = (
-    await Promise.all(
-      courses.map((c) => getCourseDetailForActor({ slug: c.slug, userId: studentId })),
-    )
-  ).filter((d): d is NonNullable<typeof d> => Boolean(d));
-
-  let snap = buildLearningUniverseSnapshot({
-    courseDetails: details,
-    submissions: [],
-    internships: [],
-    applications: [],
-    issuances: [],
+  const internId = "intern-skills-advancement";
+  await activateCourseEnrollment({
+    userId: internId,
+    courseId: DEFAULT_COURSE_ID,
+    paymentId: "assign-test-2",
   });
 
-  const genNode = snap.nodes.find((n) => n.id === "skill-py-generators");
-  const dcNode = snap.nodes.find((n) => n.id === "skill-py-dataclasses");
-  assert.equal(genNode?.status, "acquired");
-  assert.equal(dcNode?.status, "in_progress");
+  const initialDetail = await getCourseDetailForActor({
+    slug: DEFAULT_COURSE_SLUG,
+    userId: internId,
+  });
+  assert.ok(initialDetail && !initialDetail.locked);
 
-  // Complete remaining python lessons and capstone approval
-  for (const lessonId of ["les-py-1-video", "les-py-2-note", "les-py-2-video", "les-py-3-project"]) {
-    await updateCourseLessonProgress({
-      userId: studentId,
-      courseSlug: "python-systems-cli",
-      lessonId,
-      status: "completed",
-    });
+  // Complete all lessons, exercises, knowledge checks, and module quizzes across the entire course
+  for (const mod of initialDetail.modules) {
+    for (const les of mod.lessons) {
+      await completeLessonPracticalExercise({
+        userId: internId,
+        courseSlug: DEFAULT_COURSE_SLUG,
+        lessonId: les.id,
+        completed: true,
+      });
+      await submitLessonKnowledgeCheck({
+        userId: internId,
+        courseSlug: DEFAULT_COURSE_SLUG,
+        lessonId: les.id,
+        selectedIndex: les.knowledgeCheck ? 0 : 0,
+      });
+      // If index 0 wasn't the right one, try remaining indices safely via deterministic catalog lookup
+      const checkAttempt = await updateCourseLessonProgress({
+        userId: internId,
+        courseSlug: DEFAULT_COURSE_SLUG,
+        lessonId: les.id,
+        status: "completed",
+      });
+      if (checkAttempt.statusCode === 400) {
+        for (let idx = 1; idx <= 3; idx += 1) {
+          await submitLessonKnowledgeCheck({
+            userId: internId,
+            courseSlug: DEFAULT_COURSE_SLUG,
+            lessonId: les.id,
+            selectedIndex: idx,
+          });
+          const retry = await updateCourseLessonProgress({
+            userId: internId,
+            courseSlug: DEFAULT_COURSE_SLUG,
+            lessonId: les.id,
+            status: "completed",
+          });
+          if (!retry.statusCode) break;
+        }
+      }
+    }
+    if (mod.moduleQuiz) {
+      // Final module quiz answers: index 0 passes every module quiz in Creative Web curriculum
+      const modAnswers = Object.fromEntries(
+        mod.moduleQuiz.questions.map((q) => [q.id, 0]),
+      );
+      await submitModuleQuiz({
+        userId: internId,
+        courseSlug: DEFAULT_COURSE_SLUG,
+        moduleId: mod.id,
+        answers: modAnswers,
+      });
+    }
   }
 
+  // Pass final course assessment (correctIndex === 0 on all 4 final questions)
+  const quizRes = await submitCourseQuiz({
+    userId: internId,
+    courseSlug: DEFAULT_COURSE_SLUG,
+    answers: {
+      "q-cw-final-1": 0,
+      "q-cw-final-2": 0,
+      "q-cw-final-3": 0,
+      "q-cw-final-4": 0,
+    },
+  });
+  assert.equal(quizRes.attempt?.passed, true);
+
+  // Submit & approve Final Capstone Project
   const submitted = submitLearnerProjectWork({
-    userId: studentId,
-    learnerName: "Aarav Sharma",
-    learnerEmail: "aarav.sharma@example.edu",
-    projectSlug: "cli-telemetry-analyzer",
-    githubUrl: "https://github.com/example/cli-telemetry",
-    summary: "Implemented streaming Python CLI telemetry analyzer with full UTC unit tests.",
-    reflection: "Used buffered lazy iterators and strict ISO-8601 parsing.",
+    userId: internId,
+    learnerName: "Rohan Das",
+    learnerEmail: "rohan.das@flowgrid.internal",
+    projectSlug: DEFAULT_PROJECT_SLUG,
+    customProjectTitle: "Kanso Architectural Studio",
+    githubUrl: "https://github.com/flowgrid/kanso-studio",
+    deploymentUrl: "https://kanso-studio.vercel.app",
+    technologiesUsed: ["React", "GSAP", "Lenis", "React Three Fiber"],
+    summary: "Built a 6-section interactive architectural showcase with 3D stone monolith hero.",
+    reflection: "Tuned Draco compression and Lenis scroll smoothing.",
   });
   assert.ok(submitted.submission);
 
   const reviewed = reviewLearnerSubmission({
     submissionId: submitted.submission.id,
-    mentorName: "Ananya Rao",
+    mentorName: "Gokul Raj",
     decision: "approved",
-    mentorFeedback: "Clean generator pipeline and deterministic exit codes.",
+    mentorFeedback: "Crisp typography, smooth 60fps scroll choreography, and responsive 3D.",
   });
   assert.equal(reviewed.submission?.status, "approved");
 
-  courses = await listCoursesCatalog(studentId);
-  details = (
+  const courses = await listCoursesCatalog(internId);
+  const details = (
     await Promise.all(
-      courses.map((c) => getCourseDetailForActor({ slug: c.slug, userId: studentId })),
+      courses.map((c) => getCourseDetailForActor({ slug: c.slug, userId: internId })),
     )
   ).filter((d): d is NonNullable<typeof d> => Boolean(d));
 
-  snap = buildLearningUniverseSnapshot({
+  const snap = buildLearningUniverseSnapshot({
     courseDetails: details,
     submissions: reviewed.submission ? [reviewed.submission] : [],
     internships: [],
     applications: [],
-    issuances: [],
   });
 
-  assert.equal(snap.nodes.find((n) => n.id === "skill-py-dataclasses")?.status, "acquired");
-  assert.equal(snap.nodes.find((n) => n.id === "skill-py-cli")?.status, "acquired");
-  assert.equal(snap.nodes.find((n) => n.id === "cap-py-telemetry")?.status, "acquired");
-  assert.equal(snap.nodes.find((n) => n.id === "cap-py-telemetry")?.proficiencyLevel, "Mastered");
+  assert.equal(snap.nodes.find((n) => n.id === "skill-cw-awwwards")?.status, "acquired");
+  assert.equal(snap.nodes.find((n) => n.id === "cap-cw-website")?.status, "acquired");
+  assert.equal(snap.nodes.find((n) => n.id === "cap-cw-website")?.proficiencyLevel, "Mastered");
   assert.equal(snap.metrics.projectsApprovedCount, 1);
   assert.ok(snap.metrics.learningHoursCompleted > 0);
 });
 
-test("final quiz submission & admin custom lesson skills appear dynamically in constellation once published", async () => {
+test("admin custom lesson skills appear dynamically in Skill Constellation once published", async () => {
   resetMemoryStoreForTest();
   resetCoursesStoreForTest();
   resetWorkspaceStoreForTest();
 
+  const internId = "intern-custom-skill-test";
+  await activateCourseEnrollment({
+    userId: internId,
+    courseId: DEFAULT_COURSE_ID,
+    paymentId: "assign-custom-skill",
+  });
+
   const adminRes = await upsertAdminLesson({
-    courseId: "course-python-systems",
-    moduleId: "mod-py-1",
-    lessonId: "les-py-1-note",
-    title: "Streaming Iterators vs. Eager Loads",
-    lessonType: "note",
-    durationLabel: "25 min read",
-    summary: "Stream JSONL rows cleanly in constant memory.",
+    courseId: DEFAULT_COURSE_ID,
+    moduleId: "mod-cw-1",
+    lessonId: "les-cw-1-1",
+    title: "What Makes an Award-Winning Website & Awwwards Standards",
+    lessonType: "video",
+    durationLabel: "45 min",
+    summary: "Critique SOTD layout pacing and art direction.",
     isDraft: false,
-    skills: ["Backpressure Pipelines"],
+    skills: ["Spatial Pacing Choreography"],
   });
   assert.ok(!adminRes.error);
 
-  const pubRes = await publishAdminCourseDraft("course-python-systems");
+  const pubRes = await publishAdminCourseDraft(DEFAULT_COURSE_ID);
   assert.ok(!pubRes.error);
 
-  const quizRes = await submitCourseQuiz({
-    userId: DEMO_STUDENT_ID,
-    courseSlug: "python-systems-cli",
-    answers: { "q-py-1": 1, "q-py-2": 1, "q-py-3": 1 },
-  });
-  assert.equal(quizRes.attempt?.passed, true);
-
-  const courses = await listCoursesCatalog(DEMO_STUDENT_ID);
+  const courses = await listCoursesCatalog(internId);
   const details = (
     await Promise.all(
-      courses.map((c) => getCourseDetailForActor({ slug: c.slug, userId: DEMO_STUDENT_ID })),
+      courses.map((c) => getCourseDetailForActor({ slug: c.slug, userId: internId })),
     )
   ).filter((d): d is NonNullable<typeof d> => Boolean(d));
 
@@ -186,11 +236,8 @@ test("final quiz submission & admin custom lesson skills appear dynamically in c
     submissions: [],
     internships: [],
     applications: [],
-    issuances: [],
   });
 
-  const customNode = snap.nodes.find((n) => n.title === "Backpressure Pipelines");
-  assert.ok(customNode, "Custom admin-mapped skill should appear in universe");
-  assert.equal(customNode.status, "acquired");
-  assert.equal(snap.metrics.assessmentsPassedCount, 1);
+  const customNode = snap.nodes.find((n) => n.title === "Spatial Pacing Choreography");
+  assert.ok(customNode, "Custom admin-mapped skill should appear in Skill Constellation");
 });

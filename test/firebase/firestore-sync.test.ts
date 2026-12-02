@@ -22,7 +22,7 @@ test("sanitizeFirestoreDocId and sanitizeFirestoreSlug match firestore.rules reg
   const id = sanitizeFirestoreDocId("sub / weird! id @ 2026");
   assert.match(id, /^[a-zA-Z0-9_-]{1,128}$/);
 
-  const slug = sanitizeFirestoreSlug("Full Stack Web & AI!");
+  const slug = sanitizeFirestoreSlug("Creative Web & 3D!");
   assert.match(slug, /^[a-z0-9_-]{2,128}$/);
 });
 
@@ -30,22 +30,23 @@ test("buildSubmissionCreatePayload obeys isValidSubmission and excludes mentor-o
   const built = buildSubmissionCreatePayload(
     {
       id: "sub_001",
-      projectSlug: "fullstack-nextjs-saas",
-      githubUrl: "https://github.com/tgl-learner/saas-capstone",
-      summary: "Built full-stack Next.js app with auth, quizzes, and live tests.",
+      projectSlug: "build-award-worthy-website",
+      githubUrl: "https://github.com/flowgrid/kanso-studio",
+      deploymentUrl: "https://kanso-studio.vercel.app",
+      summary: "Built a 6-section interactive architectural showcase with R3F and GSAP.",
       supportingFiles: Array.from({ length: 15 }, (_, idx) => ({
         name: `artifact-${idx}.pdf`,
         sizeBytes: 1024,
         mimeType: "application/pdf",
       })),
     },
-    "uid_learner_1",
+    "uid_intern_1",
     "Maya Nair",
   );
 
   assert.ok(built);
   assert.equal(built.payload.status, "submitted");
-  assert.equal(built.payload.userId, "uid_learner_1");
+  assert.equal(built.payload.userId, "uid_intern_1");
   assert.equal("mentorFeedback" in built.payload, false);
   assert.equal("reviewedAt" in built.payload, false);
   assert.ok(Array.isArray(built.payload.supportingFiles));
@@ -53,24 +54,24 @@ test("buildSubmissionCreatePayload obeys isValidSubmission and excludes mentor-o
 
   const update = buildSubmissionUpdatePayload({
     id: "sub_001",
-    projectSlug: "fullstack-nextjs-saas",
-    githubUrl: "https://github.com/tgl-learner/saas-capstone",
-    summary: "Updated submission with improved test coverage and docs.",
+    projectSlug: "build-award-worthy-website",
+    githubUrl: "https://github.com/flowgrid/kanso-studio",
+    summary: "Updated submission with improved mobile 390px responsiveness and README.",
   });
   assert.ok(update);
   assert.equal("userId" in update, false);
   assert.equal("submittedAt" in update, false);
 });
 
-test("buildReviewRecordPayload and buildCourseCatalogPayload clamp bounds to firestore.rules", () => {
+test("buildReviewRecordPayload and buildCourseCatalogPayload clamp bounds cleanly for Flowgrid internal course", () => {
   const rev = buildReviewRecordPayload(
     {
       submissionId: "sub_001",
-      studentUid: "uid_learner_1",
-      projectSlug: "fullstack-nextjs-saas",
+      studentUid: "uid_intern_1",
+      projectSlug: "build-award-worthy-website",
       decision: "approved",
-      mentorFeedback: "Clean architecture and passing end-to-end verification tests.",
-      mentorName: "TGL Mentor",
+      mentorFeedback: "Clean architecture, 60fps GSAP scroll, and live Vercel deployment.",
+      mentorName: "Flowgrid Mentor",
     },
     "uid_admin_1",
   );
@@ -81,26 +82,26 @@ test("buildReviewRecordPayload and buildCourseCatalogPayload clamp bounds to fir
   const underReview = buildReviewRecordPayload(
     {
       submissionId: "sub_001",
-      studentUid: "uid_learner_1",
-      projectSlug: "fullstack-nextjs-saas",
+      studentUid: "uid_intern_1",
+      projectSlug: "build-award-worthy-website",
       decision: "under_review",
       mentorFeedback: "Reviewing now",
-      mentorName: "TGL Mentor",
+      mentorName: "Flowgrid Mentor",
     },
     "uid_admin_1",
   );
   assert.equal(underReview, null);
 
   const course = buildCourseCatalogPayload({
-    id: "course-ai-01",
-    slug: "Applied AI Systems!",
-    title: "Applied AI Engineering",
-    subtitle: "Hands-on production AI engineering programme.",
-    pricePaise: 99900,
+    id: "course-creative-web-dev",
+    slug: "creative-web-development",
+    title: "Creative Web Development: From AI to Immersive Experiences",
+    subtitle: "Flowgrid internal Creative Web Academy curriculum.",
+    pricePaise: 0,
     isPublished: true,
   });
   assert.ok(course);
   assert.equal(course.payload.currency, "INR");
-  assert.ok(course.payload.pricePaise >= 49900 && course.payload.pricePaise <= 199900);
+  assert.equal(course.payload.pricePaise, 0);
   assert.match(course.payload.slug, /^[a-z0-9_-]{2,128}$/);
 });

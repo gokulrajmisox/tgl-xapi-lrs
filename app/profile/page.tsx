@@ -4,31 +4,37 @@ import { ProfileClient } from "@/components/profile-client";
 import { resolveCurrentActor } from "@/lib/certifications/store";
 
 export const metadata = {
-  title: "Profile & Appearance — Touch Grass Later",
+  title: "Profile & Appearance — Flowgrid Learning",
   description:
-    "Manage your verified certificate display name, account details, and Light or Dark theme.",
+    "Manage your Flowgrid intern profile name, password security, and Light or Dark workspace theme.",
 };
 
 export default async function ProfilePage() {
-  const { user, configured } = await resolveCurrentActor();
+  const { user } = await resolveCurrentActor();
 
-  if (configured && !user) {
+  if (!user) {
     redirect("/auth/login?next=/profile");
+  }
+  if (user.mustChangePassword) {
+    redirect("/auth/change-password");
   }
 
   return (
     <RoleShell
-      role={user?.role === "admin" ? "admin" : "student"}
+      role={user.role === "admin" ? "admin" : "student"}
       title="Profile & Settings"
-      subtitle="Verify your certificate name, inspect account permissions, and switch between Light Glassmorphism and Dark studio themes."
-      primaryAction={{ label: "My Learning", href: "/learn" }}
+      subtitle="Manage your Flowgrid intern profile details, update your password, and choose Light Glassmorphism or Dark Studio polarity."
+      primaryAction={{
+        label: user.role === "admin" ? "Admin Console" : "My Learning",
+        href: user.role === "admin" ? "/admin" : "/learn",
+      }}
     >
       <ProfileClient
-        uid={user?.id ?? ""}
-        initialName={user?.name ?? ""}
-        email={user?.email ?? ""}
-        role={user?.role ?? "student"}
-        isSandbox={Boolean(user?.isSandbox)}
+        uid={user.id}
+        initialName={user.name}
+        email={user.email}
+        role={user.role}
+        isSandbox={Boolean(user.isSandbox)}
       />
     </RoleShell>
   );

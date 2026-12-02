@@ -126,11 +126,11 @@ export function SkillDetailPanel({
 
         <Link
           href={
-            node.relatedLessons[0]?.href ?? `/programmes/${encodeURIComponent(node.courseSlug)}`
+            node.relatedLessons[0]?.href ?? `/courses/${encodeURIComponent(node.courseSlug)}`
           }
           className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
         >
-          {node.courseEnrolled ? "Open in Learning Workspace" : "Preview & Enrol Programme"}
+          {node.courseEnrolled ? "Open in Course Workspace" : "View Access Status"}
           <ArrowRight size={13} aria-hidden="true" />
         </Link>
       </div>

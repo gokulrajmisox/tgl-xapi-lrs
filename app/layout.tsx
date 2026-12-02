@@ -1,6 +1,5 @@
 import React from "react";
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { FirebaseProvider } from "@/components/firebase-provider";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -21,13 +20,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Touch Grass Later — Learn. Build. Grow.",
+  title: "Flowgrid Learning — Creative Web Development Academy",
   description:
-    "Unified online learning, practical projects, guided internships, and QR-verified credentials with Touch Grass Later.",
+    "Private internal academy for Flowgrid interns covering AI-assisted development, React, Motion, Spline 3D, Three.js, GSAP, Lenis, GLSL shaders, and live deployment.",
   openGraph: {
-    title: "Touch Grass Later — Learn. Build. Grow.",
+    title: "Flowgrid Learning — Creative Web Development Academy",
     description:
-      "Single-fee internship-training programmes uniting structured courses, practical projects, guided internships, and verified certificates.",
+      "Internal studio curriculum and interactive skill constellation for Flowgrid interns.",
     type: "website",
   },
   icons: {
@@ -61,7 +60,7 @@ export default function RootLayout({
       >
         <ThemeProvider
           attribute="class"
-          defaultTheme="light"
+          defaultTheme="dark"
           enableSystem
           disableTransitionOnChange
         >
@@ -70,10 +69,6 @@ export default function RootLayout({
             <Analytics />
           </FirebaseProvider>
         </ThemeProvider>
-        <Script
-          src="https://checkout.razorpay.com/v1/checkout.js"
-          strategy="afterInteractive"
-        />
       </body>
     </html>
   );

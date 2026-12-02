@@ -36,7 +36,7 @@ export function getEmailConfig(): EmailConfig {
   return {
     provider,
     configured: provider === "console" ? false : hasApiKey,
-    from: process.env.EMAIL_FROM?.trim() || "Touch Grass Later <no-reply@touchgrasslater.org>",
+    from: process.env.EMAIL_FROM?.trim() || "Flowgrid Learning <no-reply@flowgrid.internal>",
     testMode,
     testRecipient: process.env.EMAIL_TEST_RECIPIENT?.trim() || null,
   };
@@ -190,7 +190,7 @@ export async function dispatchLifecycleEmail(input: DispatchEmailInput): Promise
       }
 
       // Console / local sandbox transport when no external provider key is configured
-      console.info(`[TGL EMAIL TEST LOG] To: ${effectiveRecipient} | Subject: ${rendered.subject}`);
+      console.info(`[FLOWGRID EMAIL LOG] To: ${effectiveRecipient} | Subject: ${rendered.subject}`);
       messageId = `sandbox_${Date.now()}`;
       status = "simulated_test";
       break;

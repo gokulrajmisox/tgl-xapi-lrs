@@ -12,7 +12,7 @@ const CreateCourseSchema = z.object({
   subtitle: z.string().trim().min(10).max(320),
   category: z.enum(["Engineering", "Data & AI", "Infrastructure", "Product & design"]),
   level: z.string().trim().min(2).max(60).default("Applied"),
-  pricePaise: z.number().int(),
+  pricePaise: z.number().int().min(0).default(0),
   estimatedHours: z.number().int().min(1).max(120).default(12),
   mentorName: z.string().trim().min(2).max(80),
   mentorRole: z.string().trim().min(2).max(80).default("Lead Mentor"),
@@ -22,14 +22,14 @@ const CreateCourseSchema = z.object({
     .string()
     .trim()
     .min(2)
-    .default("Full-Stack Product Engineering Internship"),
+    .default("Full-Stack Product Engineering Track"),
   projectTitle: z.string().trim().min(4).max(140),
   projectSummary: z.string().trim().min(10).max(400),
 });
 
 const PatchCourseSchema = z.object({
   courseId: z.string().trim().min(2),
-  pricePaise: z.number().int(),
+  pricePaise: z.number().int().min(0).optional(),
   isPublished: z.boolean().optional(),
   subtitle: z.string().trim().max(320).optional(),
   projectTitle: z.string().trim().max(160).optional(),
@@ -44,18 +44,20 @@ const PatchCourseSchema = z.object({
 });
 
 export async function GET(request: Request) {
+  const actor = await resolveCurrentActor({ request });
+  if (!actor.user) {
+    return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  }
+
   const { searchParams } = new URL(request.url);
   const includeUnpublished = searchParams.get("all") === "true";
-  const actor = await resolveCurrentActor({ request });
-  let isAdmin = false;
-  if (includeUnpublished) {
-    const adminAuth = await requireAdminActor(request);
-    isAdmin = !adminAuth.error;
-  }
-  const courses = await listCoursesCatalog(
-    actor.user?.id ?? null,
+  const isAdmin = actor.user.role === "admin";
+  const allCourses = await listCoursesCatalog(
+    actor.user.id,
     includeUnpublished && isAdmin,
   );
+  const courses = isAdmin ? allCourses : allCourses.filter((c) => c.enrolled);
+
   return NextResponse.json(
     { courses, user: actor.user },
     { headers: { "Cache-Control": "no-store" } },
@@ -95,7 +97,7 @@ export async function PATCH(request: Request) {
 
   const parsed = PatchCourseSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid course pricing update payload." }, { status: 400 });
+    return NextResponse.json({ error: "Invalid course update payload." }, { status: 400 });
   }
 
   const res = await updateCourseAdminConfig(parsed.data);

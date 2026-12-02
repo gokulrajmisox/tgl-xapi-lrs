@@ -4,18 +4,17 @@ import type {
   PublicCourseSummary,
 } from "@/lib/courses/store";
 import type {
-  CertificateIssuanceRecord,
   InternshipApplicationRecord,
   InternshipRecord,
 } from "@/lib/certifications/store";
 import type { ProjectSubmissionRecord } from "@/lib/learning-workspace-store";
 
 export type SkillCategoryId =
-  | "programming"
-  | "ai_ml"
-  | "web_ux"
-  | "cybersecurity"
-  | "cloud_devops";
+  | "design_direction"
+  | "ai_engineering"
+  | "react_motion"
+  | "three_d_shaders"
+  | "architecture_launch";
 
 export type SkillCategoryMeta = {
   id: SkillCategoryId;
@@ -26,34 +25,34 @@ export type SkillCategoryMeta = {
 
 export const SKILL_CATEGORIES: SkillCategoryMeta[] = [
   {
-    id: "programming",
-    label: "Programming & Systems",
-    shortLabel: "Programming",
-    description: "Memory-safe Python pipelines, typed data contracts, UTC time handling, and testable CLI tooling.",
+    id: "design_direction",
+    label: "Creative Direction & Design Systems",
+    shortLabel: "Design Craft",
+    description: "Awwwards-caliber art direction, visual storytelling, editorial typography, and design moodboards.",
   },
   {
-    id: "ai_ml",
-    label: "AI & Machine Learning Evaluation",
-    shortLabel: "AI & ML",
-    description: "Golden evaluation sets, failure taxonomies, structured schema graders, and calibration diffs.",
+    id: "ai_engineering",
+    label: "AI-Assisted Website Engineering",
+    shortLabel: "AI Workflows",
+    description: "Google Antigravity, Google Stitch UI generation, prompt engineering, agentic code review, and GitHub workflows.",
   },
   {
-    id: "web_ux",
-    label: "Web Development & UX Craft",
-    shortLabel: "Web & UX",
-    description: "Semantic landmarks, WCAG AA contrast, responsive ergonomics, Zod contracts, and server gating.",
+    id: "react_motion",
+    label: "React, Motion & GSAP Choreography",
+    shortLabel: "React & Motion",
+    description: "Modular React architecture, Framer Motion physics, GSAP ScrollTrigger timelines, and Lenis smooth scroll.",
   },
   {
-    id: "cybersecurity",
-    label: "Cybersecurity & Trust",
-    shortLabel: "Security",
-    description: "Server-authoritative pricing, allowlists, timing-safe HMAC-SHA256 verification, and replay guards.",
+    id: "three_d_shaders",
+    label: "Interactive 3D, Canvas & GLSL Shaders",
+    shortLabel: "3D & Shaders",
+    description: "Spline scenes, Three.js / React Three Fiber camera rigs, GLTF optimization, Canvas particles, and OGL shaders.",
   },
   {
-    id: "cloud_devops",
-    label: "Cloud & DevOps Reliability",
-    shortLabel: "Cloud & DevOps",
-    description: "Immutable multi-stage containers, readiness probes, deterministic CI gates, and safe rollbacks.",
+    id: "architecture_launch",
+    label: "Architecture, Performance & Vercel Launch",
+    shortLabel: "Architecture",
+    description: "Vite, Tailwind CSS v4, Astro islands, Core Web Vitals, accessibility, Vercel deployment, and flagship case studies.",
   },
 ];
 
@@ -68,7 +67,7 @@ export type SkillProficiencyLevel =
 
 export type SkillEvidenceItem = {
   id: string;
-  kind: "lesson" | "exercise" | "knowledge_check" | "module_quiz" | "project" | "certificate";
+  kind: "lesson" | "exercise" | "knowledge_check" | "module_quiz" | "project";
   title: string;
   completed: boolean;
   timestamp: string | null;
@@ -184,8 +183,7 @@ export type ProgrammeRoadmapTrack = {
   internshipTitle: string;
   approvedInternshipTasks: number;
   totalInternshipTasks: number;
-  certificateIssued: boolean;
-  certificateId: string | null;
+  courseCompleted: boolean;
   continueHref: string;
   modules: RoadmapModuleStage[];
 };
@@ -208,7 +206,7 @@ export type AchievementMilestone = {
   id: string;
   title: string;
   detail: string;
-  category: "skill" | "assessment" | "project" | "certificate";
+  category: "skill" | "assessment" | "project" | "course";
   earned: boolean;
   earnedAt: string | null;
   metricLabel: string;
@@ -226,7 +224,7 @@ export type LearningUniverseMetrics = {
   assessmentsPassedCount: number;
   assessmentAveragePercent: number | null;
   projectsApprovedCount: number;
-  certificatesIssuedCount: number;
+  coursesCompletedCount: number;
   learningHoursCompleted: number;
   overallCompletionPercent: number;
 };
@@ -258,346 +256,252 @@ type CanonicalSkillSpec = {
 };
 
 const CANONICAL_SKILL_SPECS: CanonicalSkillSpec[] = [
-  // Row 1 (y: 28): Programming & Systems -> feeds AI & Cloud
+  // Row 1 (y: 28): Design Craft -> AI Workflows
   {
-    id: "skill-py-generators",
-    title: "Python Streaming Generators",
+    id: "skill-cw-awwwards",
+    title: "Awwwards Direction & Visual Storytelling",
     description:
-      "Process multi-gigabyte JSONL and log files with constant memory footprint using lazy Python generator pipelines.",
-    category: "programming",
+      "Evaluate award-winning websites across pacing, focal contrast, art direction, and structured inspiration research.",
+    category: "design_direction",
     kind: "skill",
-    tools: ["Python 3.10+", "yield Generators", "Buffered I/O"],
-    courseSlug: "python-systems-cli",
-    moduleIds: ["mod-py-1"],
-    lessonIds: ["les-py-1-note"],
+    tools: ["Creative Direction", "Awwwards Critique", "Reference Boards"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-1"],
+    lessonIds: ["les-cw-1-1", "les-cw-1-2"],
     prerequisiteSkillIds: [],
     position: { x: 28, y: 28 },
   },
   {
-    id: "skill-py-dataclasses",
-    title: "Typed Python Dataclasses",
+    id: "skill-cw-design-systems",
+    title: "Design Systems, Typography & Moodboards",
     description:
-      "Define explicit immutable domain schemas and isolate malformed rows cleanly with Python type hints.",
-    category: "programming",
+      "Define token-driven color contrast, editorial font pairings, modular grids, and production studio moodboards.",
+    category: "design_direction",
     kind: "skill",
-    tools: ["dataclasses", "typing", "Structured Exceptions"],
-    courseSlug: "python-systems-cli",
-    moduleIds: ["mod-py-1"],
-    lessonIds: ["les-py-1-video"],
+    tools: ["Design Tokens", "Modular Grids", "Moodboards"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-1"],
+    lessonIds: ["les-cw-1-3", "les-cw-1-4"],
     requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-py-generators"],
-    crossTrackTargets: ["skill-ai-datasets"],
+    prerequisiteSkillIds: ["skill-cw-awwwards"],
+    crossTrackTargets: ["skill-cw-react-architecture"],
     position: { x: 284, y: 28 },
   },
   {
-    id: "skill-py-utc",
-    title: "UTC ISO-8601 Normalization",
+    id: "skill-cw-antigravity-stitch",
+    title: "Google Antigravity & Stitch UI Workflows",
     description:
-      "Eliminate timezone offset bugs by parsing and normalizing timestamps deterministically into UTC.",
-    category: "programming",
+      "Generate crisp layout prototypes in Google Stitch and structure reference-to-implementation tasks inside Antigravity.",
+    category: "ai_engineering",
     kind: "skill",
-    tools: ["datetime.timezone.utc", "ISO-8601", "Deterministic Fixtures"],
-    courseSlug: "python-systems-cli",
-    moduleIds: ["mod-py-2"],
-    lessonIds: ["les-py-2-note"],
-    prerequisiteSkillIds: ["skill-py-dataclasses"],
+    tools: ["Google Antigravity", "Google Stitch", "GitHub Copilot"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-2"],
+    lessonIds: ["les-cw-2-1", "les-cw-2-2", "les-cw-2-3"],
+    prerequisiteSkillIds: ["skill-cw-design-systems"],
     position: { x: 540, y: 28 },
   },
   {
-    id: "skill-py-cli",
-    title: "Deterministic CLI Architecture",
+    id: "skill-cw-agentic-git",
+    title: "Prompt Engineering & Agentic Git Workflows",
     description:
-      "Design testable main(argv) command-line utilities returning semantic POSIX exit codes and clean stdout/stderr streams.",
-    category: "programming",
+      "Drive agentic builds with explicit specs, AI debugging loops, code-review verification, and clean PR diffs.",
+    category: "ai_engineering",
     kind: "skill",
-    tools: ["argparse", "pytest / unittest", "Exit Codes"],
-    courseSlug: "python-systems-cli",
-    moduleIds: ["mod-py-2"],
-    lessonIds: ["les-py-2-video"],
+    tools: ["Agentic Coding", "AI Debugging", "GitHub PRs"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-2"],
+    lessonIds: ["les-cw-2-4", "les-cw-2-5"],
     requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-py-utc"],
-    crossTrackTargets: ["skill-cloud-ci"],
+    prerequisiteSkillIds: ["skill-cw-antigravity-stitch"],
+    crossTrackTargets: ["skill-cw-tailwind-astro"],
     position: { x: 796, y: 28 },
   },
+
+  // Row 2 (y: 170): Modern React & GSAP Motion
   {
-    id: "cap-py-telemetry",
-    title: "Capstone: CLI Telemetry Analyzer",
+    id: "skill-cw-react-architecture",
+    title: "Modern React & Router Architecture",
     description:
-      "Build and pass mentor review on a streaming Python CLI telemetry analyzer with UTC aggregation and contract tests.",
-    category: "programming",
-    kind: "capstone",
-    tools: ["Python CLI", "JSONL Streams", "Contract Tests"],
-    courseSlug: "python-systems-cli",
-    moduleIds: ["mod-py-3"],
-    lessonIds: ["les-py-3-project"],
-    projectSlug: "cli-telemetry-analyzer",
-    prerequisiteSkillIds: ["skill-py-cli"],
-    position: { x: 1052, y: 28 },
+      "Architect composable creative sections, state hooks, and animated multi-page transitions with React Router.",
+    category: "react_motion",
+    kind: "skill",
+    tools: ["React 19", "Hooks", "React Router"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-3"],
+    lessonIds: ["les-cw-3-1", "les-cw-3-2"],
+    prerequisiteSkillIds: ["skill-cw-design-systems"],
+    crossTrackTargets: ["skill-cw-spline-scenes"],
+    position: { x: 284, y: 170 },
+  },
+  {
+    id: "skill-cw-motion-primitives",
+    title: "Motion Physics & Reusable Primitives",
+    description:
+      "Build spring layoutId transitions, accessible overlays, reusable RevealBlock wrappers, and isolated canvas islands.",
+    category: "react_motion",
+    kind: "skill",
+    tools: ["Motion / Framer Motion", "layoutId", "Client Islands"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-3"],
+    lessonIds: ["les-cw-3-3", "les-cw-3-4", "les-cw-3-5"],
+    requireModuleQuiz: true,
+    prerequisiteSkillIds: ["skill-cw-react-architecture"],
+    position: { x: 540, y: 170 },
+  },
+  {
+    id: "skill-cw-gsap-scroll",
+    title: "GSAP Timelines & ScrollTrigger Scenes",
+    description:
+      "Choreograph multi-beat GSAP timelines, pinned ScrollTrigger panels, scrubbed parallax, and horizontal showcases.",
+    category: "react_motion",
+    kind: "skill",
+    tools: ["GSAP", "ScrollTrigger", "useGSAP"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-5"],
+    lessonIds: ["les-cw-5-1", "les-cw-5-2", "les-cw-5-3"],
+    prerequisiteSkillIds: ["skill-cw-motion-primitives"],
+    position: { x: 796, y: 170 },
   },
 
-  // Row 2 (y: 152): AI & Evaluation
+  // Row 3 (y: 312): 3D Engineering, Lenis & Capstone
   {
-    id: "skill-ai-datasets",
-    title: "Golden Evaluation Datasets",
+    id: "skill-cw-spline-scenes",
+    title: "Spline 3D Scenes & Pointer Camera Rigs",
     description:
-      "Construct stratified, adversarial, and domain-balanced evaluation sets that detect prompt regressions early.",
-    category: "ai_ml",
+      "Light studio 3D scenes in Spline, lazy-load interactive heroes, and wire smooth damped pointer camera rigs.",
+    category: "three_d_shaders",
     kind: "skill",
-    tools: ["JSONL Golden Sets", "Stratified Sampling", "Adversarial Prompts"],
-    courseSlug: "applied-ai-evaluation",
-    moduleIds: ["mod-ai-1"],
-    lessonIds: ["les-ai-1-note"],
-    prerequisiteSkillIds: ["skill-py-dataclasses"],
-    position: { x: 284, y: 152 },
+    tools: ["Spline 3D", "Lighting", "Mouse Rigs"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-4"],
+    lessonIds: ["les-cw-4-1", "les-cw-4-2", "les-cw-4-3"],
+    prerequisiteSkillIds: ["skill-cw-react-architecture"],
+    position: { x: 284, y: 312 },
   },
   {
-    id: "skill-ai-taxonomy",
-    title: "Failure Mode Taxonomy",
+    id: "skill-cw-r3f-gltf",
+    title: "Three.js, React Three Fiber & GLTF Craft",
     description:
-      "Categorize hallucinations, schema drift, and abstention errors systematically instead of guessing prompt edits.",
-    category: "ai_ml",
+      "Compose declarative Three.js / R3F scenes, load compressed GLTF assets, and profile WebGL frame budgets.",
+    category: "three_d_shaders",
     kind: "skill",
-    tools: ["Error Slicing", "Failure Rubrics", "Precision Metrics"],
-    courseSlug: "applied-ai-evaluation",
-    moduleIds: ["mod-ai-1"],
-    lessonIds: ["les-ai-1-video"],
+    tools: ["Three.js", "React Three Fiber", "Draco GLTF"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-4"],
+    lessonIds: ["les-cw-4-4", "les-cw-4-5"],
     requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-ai-datasets"],
-    position: { x: 540, y: 152 },
+    prerequisiteSkillIds: ["skill-cw-spline-scenes"],
+    position: { x: 540, y: 312 },
   },
   {
-    id: "skill-ai-graders",
-    title: "Structured Schema Graders",
+    id: "skill-cw-lenis-60fps",
+    title: "Editorial Text Reveals, Lenis & 60fps Motion",
     description:
-      "Combine deterministic JSON Schema checks with rubric-calibrated LLM judges to score model responses reliably.",
-    category: "ai_ml",
+      "Synchronize Lenis inertia scrolling with GSAP ticker, mask line-by-line typography reveals, and profile compositor layers.",
+    category: "react_motion",
     kind: "skill",
-    tools: ["JSON Schema", "Deterministic Graders", "Calibration Checks"],
-    courseSlug: "applied-ai-evaluation",
-    moduleIds: ["mod-ai-2"],
-    lessonIds: ["les-ai-2-note", "les-ai-2-video"],
+    tools: ["Lenis", "SplitText Patterns", "GPU Transforms"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-5"],
+    lessonIds: ["les-cw-5-4", "les-cw-5-5"],
     requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-ai-taxonomy"],
-    position: { x: 796, y: 152 },
+    prerequisiteSkillIds: ["skill-cw-gsap-scroll"],
+    crossTrackTargets: ["skill-cw-canvas-cursors"],
+    position: { x: 796, y: 312 },
   },
   {
-    id: "cap-ai-harness",
-    title: "Capstone: Evaluation Harness Studio",
+    id: "cap-cw-website",
+    title: "Capstone: Award-Worthy Interactive Website",
     description:
-      "Ship a mentor-approved 25+ case AI regression harness with pass/fail gates and regression diff reporting.",
-    category: "ai_ml",
+      "Design, animate, integrate 3D, deploy to Vercel, and earn Flowgrid administrator approval on your flagship site.",
+    category: "architecture_launch",
     kind: "capstone",
-    tools: ["Eval Harness", "Regression Diffs", "Threshold Gates"],
-    courseSlug: "applied-ai-evaluation",
-    moduleIds: ["mod-ai-3"],
-    lessonIds: ["les-ai-3-project"],
-    projectSlug: "eval-harness-studio",
-    prerequisiteSkillIds: ["skill-ai-graders"],
-    position: { x: 1052, y: 152 },
+    tools: ["React", "GSAP + Lenis", "3D + Vercel"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-8"],
+    lessonIds: ["les-cw-8-4"],
+    projectSlug: "build-award-worthy-website",
+    prerequisiteSkillIds: ["skill-cw-production-deploy", "skill-cw-shaders-ogl"],
+    position: { x: 1052, y: 312 },
   },
 
-  // Row 3 (y: 276): Web Architecture & UX Craft
+  // Row 4 (y: 454): Creative Canvas, Shaders & Modern Stack
   {
-    id: "skill-web-landmarks",
-    title: "Semantic DOM & Accessibility",
+    id: "skill-cw-canvas-cursors",
+    title: "HTML5 Canvas Particles & Custom Cursors",
     description:
-      "Build keyboard-reachable interfaces using native landmarks, ARIA disclosures, focus rings, and reduced-motion guards.",
-    category: "web_ux",
+      "Program hi-DPI interactive particle fields, magnetic hover targets, and touch-safe custom pointer rings.",
+    category: "three_d_shaders",
     kind: "skill",
-    tools: ["HTML5 Landmarks", "WAI-ARIA", "prefers-reduced-motion"],
-    courseSlug: "web-architecture-systems",
-    moduleIds: ["mod-web-1"],
-    lessonIds: ["les-web-1-note"],
-    prerequisiteSkillIds: [],
-    position: { x: 28, y: 276 },
+    tools: ["Canvas 2D API", "HiDPI Scaling", "Magnetic Cursors"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-6"],
+    lessonIds: ["les-cw-6-1", "les-cw-6-2"],
+    prerequisiteSkillIds: ["skill-cw-lenis-60fps"],
+    position: { x: 284, y: 454 },
   },
   {
-    id: "skill-web-boundaries",
-    title: "React Server & Client Splits",
+    id: "skill-cw-shaders-ogl",
+    title: "GLSL Shaders, OGL Distortion & 3D Fusion",
     description:
-      "Isolate interactive browser hooks to leaf components while keeping data fetching and secrets strictly server-side.",
-    category: "web_ux",
+      "Write procedural vertex/fragment shaders, OGL hover plane ripples, and blend DOM typography seamlessly over WebGL.",
+    category: "three_d_shaders",
     kind: "skill",
-    tools: ["Next.js App Router", "React 19", "Server Components"],
-    courseSlug: "web-architecture-systems",
-    moduleIds: ["mod-web-1"],
-    lessonIds: ["les-web-1-video"],
+    tools: ["GLSL Shaders", "OGL", "DOM + WebGL Fusion"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-6"],
+    lessonIds: ["les-cw-6-3", "les-cw-6-4", "les-cw-6-5"],
     requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-web-landmarks"],
-    crossTrackTargets: ["skill-ux-hierarchy"],
-    position: { x: 284, y: 276 },
+    prerequisiteSkillIds: ["skill-cw-r3f-gltf", "skill-cw-canvas-cursors"],
+    crossTrackTargets: ["skill-cw-production-deploy", "cap-cw-website"],
+    position: { x: 540, y: 454 },
   },
   {
-    id: "skill-web-zod",
-    title: "Zod Contracts & Paywall DTOs",
+    id: "skill-cw-tailwind-astro",
+    title: "Vite, Tailwind CSS v4 & Astro Islands",
     description:
-      "Validate untrusted HTTP bodies with Zod and sanitize visitor payloads so locked curriculum never leaks.",
-    category: "web_ux",
+      "Configure fast Vite toolchains, semantic Tailwind v4 design tokens, fluid mobile layouts, and zero-JS Astro islands.",
+    category: "architecture_launch",
     kind: "skill",
-    tools: ["Zod Schemas", "Route Handlers", "DTO Allowlists"],
-    courseSlug: "web-architecture-systems",
-    moduleIds: ["mod-web-2"],
-    lessonIds: ["les-web-2-note", "les-web-2-video"],
-    requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-web-boundaries"],
-    crossTrackTargets: ["skill-sec-pricing", "skill-cloud-containers"],
-    position: { x: 540, y: 276 },
-  },
-  {
-    id: "cap-web-portfolio",
-    title: "Capstone: Accessible Web Workspace",
-    description:
-      "Launch an accessible, server-verified full-stack learning workspace approved by architecture mentors.",
-    category: "web_ux",
-    kind: "capstone",
-    tools: ["Next.js", "TypeScript", "Boundary Tests"],
-    courseSlug: "web-architecture-systems",
-    moduleIds: ["mod-web-3"],
-    lessonIds: ["les-web-3-project"],
-    projectSlug: "accessible-learning-portfolio",
-    prerequisiteSkillIds: ["skill-web-zod"],
-    position: { x: 796, y: 276 },
+    tools: ["Vite", "Tailwind CSS v4", "Astro Islands"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-7"],
+    lessonIds: ["les-cw-7-1", "les-cw-7-2", "les-cw-7-3"],
+    prerequisiteSkillIds: ["skill-cw-agentic-git", "skill-cw-motion-primitives"],
+    position: { x: 796, y: 454 },
   },
 
-  // Row 4 (y: 400): Product Design & Mobile UX
+  // Row 5 (y: 596): Vitals & Production Deployment
   {
-    id: "skill-ux-hierarchy",
-    title: "Optical Hierarchy & Glass Contrast",
+    id: "skill-cw-seo-vitals",
+    title: "SEO, Accessibility & Core Web Vitals",
     description:
-      "Eliminate pill-badge clutter with clean middot metadata, tabular numerals, and WCAG AA Light/Dark contrast.",
-    category: "web_ux",
+      "Enforce semantic landmarks, WCAG AA contrast, reduced-motion fallbacks, structured metadata, and sub-second LCP.",
+    category: "architecture_launch",
     kind: "skill",
-    tools: ["WCAG AA", "tabular-nums", "60fps CSS Compositing"],
-    courseSlug: "product-design-accessibility",
-    moduleIds: ["mod-ux-1"],
-    lessonIds: ["les-ux-1-note", "les-ux-1-video"],
+    tools: ["WCAG AA", "Core Web Vitals", "OpenGraph SEO"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-7"],
+    lessonIds: ["les-cw-7-4"],
     requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-web-landmarks"],
-    position: { x: 284, y: 400 },
+    prerequisiteSkillIds: ["skill-cw-tailwind-astro"],
+    position: { x: 540, y: 596 },
   },
   {
-    id: "skill-ux-mobile",
-    title: "Mobile Touch Ergonomics",
+    id: "skill-cw-production-deploy",
+    title: "Full-Site Architecture, QA & Vercel Launch",
     description:
-      "Maintain >=44px targets, compact sticky navigation, accessible list fallbacks, and zero overflow at 390px.",
-    category: "web_ux",
+      "Plan multi-section flagship builds, test desktop/mobile fidelity, deploy cleanly on Vercel, and publish studio READMEs.",
+    category: "architecture_launch",
     kind: "skill",
-    tools: ["Responsive CSS", "Keyboard Parity", "Viewport Audits"],
-    courseSlug: "product-design-accessibility",
-    moduleIds: ["mod-ux-2"],
-    lessonIds: ["les-ux-2-note", "les-ux-2-notes-mobile"],
+    tools: ["System QA", "Vercel Deploy", "Case Study Docs"],
+    courseSlug: "creative-web-development",
+    moduleIds: ["mod-cw-8"],
+    lessonIds: ["les-cw-8-1", "les-cw-8-2", "les-cw-8-3", "les-cw-8-4"],
     requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-ux-hierarchy"],
-    position: { x: 540, y: 400 },
-  },
-  {
-    id: "cap-ux-audit",
-    title: "Capstone: Multi-Role UX Spec",
-    description:
-      "Deliver a mentor-verified accessibility and responsive design critique across desktop and mobile flows.",
-    category: "web_ux",
-    kind: "capstone",
-    tools: ["Accessibility Audit", "Design Spec", "Dual Themes"],
-    courseSlug: "product-design-accessibility",
-    moduleIds: ["mod-ux-3"],
-    lessonIds: ["les-ux-3-project"],
-    projectSlug: "design-system-audit",
-    prerequisiteSkillIds: ["skill-ux-mobile"],
-    position: { x: 796, y: 400 },
-  },
-
-  // Row 5 (y: 524): Cybersecurity & Trust Boundaries
-  {
-    id: "skill-sec-pricing",
-    title: "Server-Authoritative Pricing",
-    description:
-      "Prevent amount tampering and mass-assignment role escalation by resolving prices and permissions strictly server-side.",
-    category: "cybersecurity",
-    kind: "skill",
-    tools: ["Integer Paise Math", "Allowlists", "Fail-Closed Guards"],
-    courseSlug: "cybersecurity-trust-boundaries",
-    moduleIds: ["mod-sec-1"],
-    lessonIds: ["les-sec-1-note", "les-sec-1-lab"],
-    requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-web-zod"],
-    position: { x: 540, y: 524 },
-  },
-  {
-    id: "skill-sec-hmac",
-    title: "Timing-Safe HMAC & Replay Guards",
-    description:
-      "Verify exact raw webhook byte streams with crypto.timingSafeEqual and deduplicate retries via idempotency ledgers.",
-    category: "cybersecurity",
-    kind: "skill",
-    tools: ["Node crypto", "HMAC-SHA256", "Idempotency Ledger"],
-    courseSlug: "cybersecurity-trust-boundaries",
-    moduleIds: ["mod-sec-2"],
-    lessonIds: ["les-sec-2-note", "les-sec-2-video"],
-    requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-sec-pricing"],
-    position: { x: 796, y: 524 },
-  },
-  {
-    id: "cap-sec-webhook",
-    title: "Capstone: HMAC Trust Boundary",
-    description:
-      "Ship and test a tamper-resistant, idempotent payment webhook boundary with refund revocation proof.",
-    category: "cybersecurity",
-    kind: "capstone",
-    tools: ["HMAC Verifier", "Replay Defense", "Security Tests"],
-    courseSlug: "cybersecurity-trust-boundaries",
-    moduleIds: ["mod-sec-3"],
-    lessonIds: ["les-sec-3-project"],
-    projectSlug: "webhook-trust-boundary",
-    prerequisiteSkillIds: ["skill-sec-hmac"],
-    position: { x: 1052, y: 524 },
-  },
-
-  // Row 6 (y: 648): Cloud Reliability & DevOps
-  {
-    id: "skill-cloud-containers",
-    title: "Immutable Multi-Stage Containers",
-    description:
-      "Package minimal, non-root Docker images with strict .dockerignore boundaries and zero baked runtime secrets.",
-    category: "cloud_devops",
-    kind: "skill",
-    tools: ["Docker Multi-Stage", ".dockerignore", "Non-Root UID"],
-    courseSlug: "cloud-reliability-devops",
-    moduleIds: ["mod-cloud-1"],
-    lessonIds: ["les-cloud-1-note", "les-cloud-1-video"],
-    requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-web-zod"],
-    position: { x: 540, y: 648 },
-  },
-  {
-    id: "skill-cloud-ci",
-    title: "Readiness Probes & CI Gates",
-    description:
-      "Implement bounded health probes, graceful fallback states, and automated build/lint/test release workflows.",
-    category: "cloud_devops",
-    kind: "skill",
-    tools: ["Health Probes", "GitHub Actions", "Release Gates"],
-    courseSlug: "cloud-reliability-devops",
-    moduleIds: ["mod-cloud-2"],
-    lessonIds: ["les-cloud-2-note", "les-cloud-2-ci"],
-    requireModuleQuiz: true,
-    prerequisiteSkillIds: ["skill-cloud-containers", "skill-py-cli"],
-    position: { x: 796, y: 648 },
-  },
-  {
-    id: "cap-cloud-deploy",
-    title: "Capstone: Zero-Downtime Rollout",
-    description:
-      "Author an expand-contract migration plan, rollback runbook, and resilient cloud release architecture.",
-    category: "cloud_devops",
-    kind: "capstone",
-    tools: ["Expand/Contract", "Rollback Runbook", "Cloud Probes"],
-    courseSlug: "cloud-reliability-devops",
-    moduleIds: ["mod-cloud-3"],
-    lessonIds: ["les-cloud-3-project"],
-    projectSlug: "zero-downtime-deploy",
-    prerequisiteSkillIds: ["skill-cloud-ci"],
-    position: { x: 1052, y: 648 },
+    prerequisiteSkillIds: ["skill-cw-seo-vitals", "skill-cw-shaders-ogl"],
+    position: { x: 796, y: 596 },
   },
 ];
 
@@ -617,14 +521,15 @@ function mapCourseCategoryToSkillCategory(
 ): SkillCategoryId {
   switch (cat) {
     case "Data & AI":
-      return "ai_ml";
+      return "ai_engineering";
     case "Product & design":
-      return "web_ux";
+      return "design_direction";
     case "Infrastructure":
-      return "cloud_devops";
+      return "architecture_launch";
+    case "Creative Web":
     case "Engineering":
     default:
-      return "programming";
+      return "react_motion";
   }
 }
 
@@ -644,7 +549,6 @@ type BuildInput = {
   submissions: ProjectSubmissionRecord[];
   internships: InternshipRecord[];
   applications: InternshipApplicationRecord[];
-  issuances: CertificateIssuanceRecord[];
 };
 
 export function buildLearningUniverseSnapshot(
@@ -801,7 +705,7 @@ export function buildLearningUniverseSnapshot(
               completed: false,
               exerciseCompleted: false,
               knowledgeCheckPassed: false,
-              href: `/programmes/${detail.course.slug}`,
+              href: `/courses/${detail.course.slug}`,
             });
           }
         }
@@ -812,6 +716,7 @@ export function buildLearningUniverseSnapshot(
         detail.lessonProgress ?? {};
       const exercisesMap = detail.exerciseCompletions ?? {};
       const checksMap = detail.knowledgeCheckResults ?? {};
+      const lessonQuizMap = detail.lessonQuizAttempts ?? {};
       const modQuizMap = detail.moduleQuizAttempts ?? {};
 
       for (const mod of detail.modules) {
@@ -823,13 +728,13 @@ export function buildLearningUniverseSnapshot(
           const isStarted =
             lp?.status === "in_progress" || detail.lastVisitedLessonId === les.id;
           const exDone = Boolean(exercisesMap[les.id]);
-          const kcDone = Boolean(checksMap[les.id]?.passed);
+          const kcDone = Boolean(checksMap[les.id]?.passed || lessonQuizMap[les.id]?.passed);
 
           if (isCompleted) {
             completedLessonsCount += 1;
             considerTimestamp(lp?.completedAt ?? lp?.updatedAt);
           }
-          if (isStarted || exDone || Boolean(checksMap[les.id])) {
+          if (isStarted || exDone || Boolean(checksMap[les.id]) || Boolean(lessonQuizMap[les.id])) {
             hasInProgressOrVisited = true;
           }
           if (exDone) {
@@ -838,7 +743,7 @@ export function buildLearningUniverseSnapshot(
           }
           if (kcDone) {
             passedKnowledgeChecksCount += 1;
-            considerTimestamp(checksMap[les.id]?.attemptedAt);
+            considerTimestamp(checksMap[les.id]?.attemptedAt ?? lessonQuizMap[les.id]?.attemptedAt);
           }
 
           relatedLessons.push({
@@ -851,7 +756,7 @@ export function buildLearningUniverseSnapshot(
             completed: isCompleted,
             exerciseCompleted: exDone,
             knowledgeCheckPassed: kcDone,
-            href: `/programmes/${detail.course.slug}?lesson=${encodeURIComponent(les.id)}`,
+            href: `/courses/${detail.course.slug}?lesson=${encodeURIComponent(les.id)}`,
           });
 
           evidenceItems.push({
@@ -1225,13 +1130,6 @@ export function buildLearningUniverseSnapshot(
     const track = internshipBySlug.get(detail.course.linkedInternshipSlug) ?? null;
     const app = track ? appByInternshipId.get(track.id) ?? null : null;
     const sub = submissionByProjectSlug.get(detail.course.projectSlug) ?? null;
-    const cert = app
-      ? input.issuances.find(
-          (i) =>
-            i.internship_application_id === app.id &&
-            i.issuance_status === "issued",
-        ) ?? null
-      : null;
 
     const tasks = track?.tasks ?? [];
     const approvedTasks = tasks.filter(
@@ -1265,9 +1163,9 @@ export function buildLearningUniverseSnapshot(
           lessonType: l.lessonType,
           durationLabel: l.durationLabel,
           completed: false,
-          href: `/programmes/${detail.course.slug}`,
+          href: `/courses/${detail.course.slug}`,
         })),
-        continueHref: `/programmes/${detail.course.slug}`,
+        continueHref: `/courses/${detail.course.slug}`,
       }));
 
       return {
@@ -1287,9 +1185,8 @@ export function buildLearningUniverseSnapshot(
         internshipTitle: detail.course.linkedInternshipTitle,
         approvedInternshipTasks: 0,
         totalInternshipTasks: tasks.length,
-        certificateIssued: false,
-        certificateId: null,
-        continueHref: `/programmes/${detail.course.slug}`,
+        courseCompleted: false,
+        continueHref: `/courses/${detail.course.slug}`,
         modules: lockedModules,
       };
     }
@@ -1355,11 +1252,11 @@ export function buildLearningUniverseSnapshot(
           lessonType: l.lessonType,
           durationLabel: l.durationLabel,
           completed: detail.lessonProgress[l.id]?.status === "completed",
-          href: `/programmes/${detail.course.slug}?lesson=${encodeURIComponent(l.id)}`,
+          href: `/courses/${detail.course.slug}?lesson=${encodeURIComponent(l.id)}`,
         })),
         continueHref: firstIncompleteLesson
-          ? `/programmes/${detail.course.slug}?lesson=${encodeURIComponent(firstIncompleteLesson.id)}`
-          : `/programmes/${detail.course.slug}`,
+          ? `/courses/${detail.course.slug}?lesson=${encodeURIComponent(firstIncompleteLesson.id)}`
+          : `/courses/${detail.course.slug}`,
       };
     });
 
@@ -1380,9 +1277,11 @@ export function buildLearningUniverseSnapshot(
       internshipTitle: detail.course.linkedInternshipTitle,
       approvedInternshipTasks: approvedTasks,
       totalInternshipTasks: tasks.length,
-      certificateIssued: Boolean(cert),
-      certificateId: cert?.certificate_id ?? null,
-      continueHref: `/programmes/${detail.course.slug}`,
+      courseCompleted:
+        detail.course.progressPercent === 100 &&
+        detail.course.quizPassed &&
+        sub?.status === "approved",
+      continueHref: `/courses/${detail.course.slug}`,
       modules,
     };
   });
@@ -1432,9 +1331,7 @@ export function buildLearningUniverseSnapshot(
     }
   }
 
-  const certificatesIssuedCount = input.issuances.filter(
-    (i) => i.issuance_status === "issued",
-  ).length;
+  const coursesCompletedCount = roadmaps.filter((r) => r.enrolled && r.courseCompleted).length;
 
   const skillsAcquiredCount = nodes.filter((n) => n.status === "acquired").length;
   const skillsInProgressCount = nodes.filter((n) => n.status === "in_progress").length;
@@ -1452,7 +1349,7 @@ export function buildLearningUniverseSnapshot(
     assessmentAveragePercent:
       quizScoreCount > 0 ? Math.round(quizScoreSum / quizScoreCount) : null,
     projectsApprovedCount,
-    certificatesIssuedCount,
+    coursesCompletedCount,
     learningHoursCompleted: Math.round((completedMinutes / 60) * 10) / 10,
     overallCompletionPercent:
       totalEnrolledLessonsCount > 0
@@ -1485,7 +1382,7 @@ export function buildLearningUniverseSnapshot(
     {
       id: "ach-quiz-verified",
       title: "Assessment Verified",
-      detail: "Pass a module checkpoint or final programme architecture assessment.",
+      detail: "Pass a module checkpoint or final course architecture assessment.",
       category: "assessment",
       earned: assessmentsPassedCount >= 1,
       earnedAt: null,
@@ -1501,16 +1398,14 @@ export function buildLearningUniverseSnapshot(
       metricLabel: `${projectsApprovedCount} project${projectsApprovedCount === 1 ? "" : "s"} approved`,
     },
     {
-      id: "ach-certified-grad",
-      title: "TGL Certified Graduate",
-      detail: "Unlock and claim an official QR-verified Internship Completion Certificate.",
-      category: "certificate",
-      earned: certificatesIssuedCount >= 1,
-      earnedAt:
-        input.issuances.find((i) => i.issuance_status === "issued")?.issued_at ??
-        null,
-      metricLabel: `${certificatesIssuedCount} certificate${certificatesIssuedCount === 1 ? "" : "s"} issued`,
-      href: "/certificates",
+      id: "ach-course-grad",
+      title: "Course Completed",
+      detail: "Finish every module and pass the final graded assessment in an assigned Flowgrid course.",
+      category: "course",
+      earned: coursesCompletedCount >= 1,
+      earnedAt: null,
+      metricLabel: `${coursesCompletedCount} course${coursesCompletedCount === 1 ? "" : "s"} completed`,
+      href: "/learn?tab=roadmap",
     },
   ];
 

@@ -16,7 +16,7 @@ const MentorActionSchema = z.discriminatedUnion("action", [
     submissionId: z.string().min(1),
     decision: z.enum(["under_review", "approved", "revision_required", "needs_revision"]),
     mentorFeedback: z.string().trim().min(5, "Provide constructive mentor feedback").max(1500),
-    mentorName: z.string().trim().min(2).max(80).default("Kabir Malhotra"),
+    mentorName: z.string().trim().min(2).max(80).default("Gokul Raj"),
   }),
   z.object({
     action: z.literal("reply_thread"),
@@ -26,7 +26,7 @@ const MentorActionSchema = z.discriminatedUnion("action", [
     nodeId: z.string().nullable().optional(),
     topic: z.string().trim().min(2).max(160),
     body: z.string().trim().min(3, "Reply cannot be empty").max(1500),
-    mentorName: z.string().trim().min(2).max(80).default("Kabir Malhotra"),
+    mentorName: z.string().trim().min(2).max(80).default("Gokul Raj"),
   }),
 ]);
 

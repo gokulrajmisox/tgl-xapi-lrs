@@ -1,5 +1,14 @@
-import CourseDetailPage, { generateMetadata } from "@/app/courses/[slug]/page";
+import { redirect } from "next/navigation";
 
-export { generateMetadata };
-
-export default CourseDetailPage;
+export default async function LegacyProgrammeDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  redirect(
+    slug === "creative-web-development"
+      ? "/courses/creative-web-development"
+      : "/courses",
+  );
+}

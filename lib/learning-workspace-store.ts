@@ -7,82 +7,26 @@ import {
   findNodeById,
   findProjectBySlug,
 } from "./learning-graph";
-import { DEMO_STUDENT_ID, getMemoryStore } from "./certifications/store";
 import { getAdminFirestore, isFirestoreConfigured } from "./firebase/server";
-
-export type NodeProgressState = "not_started" | "active" | "completed";
-
-export type ProjectSubmissionStatus =
-  | "in_progress"
-  | "submitted"
-  | "under_review"
-  | "approved"
-  | "revision_required";
-
-export type SupportingFileMeta = {
-  name: string;
-  sizeBytes: number;
-  mimeType: string;
-  storagePath?: string;
-  downloadUrl?: string;
-};
-
-export type ProjectSubmissionRecord = {
-  id: string;
-  userId: string;
-  learnerName: string;
-  learnerEmail: string;
-  projectSlug: string;
-  projectTitle: string;
-  pathwaySlug: string;
-  cohortName: string;
-  githubUrl: string;
-  deploymentUrl: string | null;
-  supportingEvidence: string | null;
-  supportingFiles?: SupportingFileMeta[];
-  artifactUrl: string;
-  summary: string;
-  reflection: string;
-  status: ProjectSubmissionStatus;
-  mentorName: string;
-  mentorFeedback: string | null;
-  reviewedAt: string | null;
-  submittedAt: string;
-};
-
-export type MentorMessageRecord = {
-  id: string;
-  userId: string;
-  learnerName: string;
-  projectSlug: string | null;
-  nodeId: string | null;
-  topic: string;
-  authorRole: "student" | "mentor";
-  authorName: string;
-  body: string;
-  resolved: boolean;
-  createdAt: string;
-};
-
-export type LearningEvidenceRecord = {
-  id: string;
-  userId: string;
-  title: string;
-  kind: "concept" | "project_submission" | "mentor_approval" | "certificate";
-  pathwayTitle: string;
-  relatedSlug: string;
-  recordedAt: string;
-};
-
-export type CohortRecord = {
-  id: string;
-  name: string;
-  pathwaySlug: string;
-  mentorName: string;
-  mentorEmail: string;
-  learnerCount: number;
-  status: "active" | "upcoming" | "archived";
-};
+import type {
+  CohortRecord,
+  LearningEvidenceRecord,
+  MentorMessageRecord,
+  NodeProgressState,
+  ProjectSubmissionRecord,
+  ProjectSubmissionStatus,
+  SupportingFileMeta,
+} from "./learning-workspace-types";
+export {
+  formatProjectStatusLabel,
+  type CohortRecord,
+  type LearningEvidenceRecord,
+  type MentorMessageRecord,
+  type NodeProgressState,
+  type ProjectSubmissionRecord,
+  type ProjectSubmissionStatus,
+  type SupportingFileMeta,
+} from "./learning-workspace-types";
 
 type WorkspaceStore = {
   nodeStatesByUser: Record<string, Record<string, NodeProgressState>>;
@@ -93,202 +37,25 @@ type WorkspaceStore = {
   cohorts: CohortRecord[];
 };
 
-const globalWorkspace = globalThis as unknown as { __tglWorkspaceStore?: WorkspaceStore };
+const globalWorkspace = globalThis as unknown as {
+  __fgWorkspaceStore?: WorkspaceStore;
+};
 
 function createSeedWorkspace(): WorkspaceStore {
   return {
-    nodeStatesByUser: {
-      [DEMO_STUDENT_ID]: {
-        "web-semantic-dom": "completed",
-        "web-api-boundaries": "completed",
-        "node-proj-portfolio": "completed",
-        "mentor-web-critique": "completed",
-        "sec-input-validation": "completed",
-        "sec-hmac-signatures": "active",
-        "node-proj-sec": "active",
-        "ux-information-hierarchy": "completed",
-        "ux-keyboard-flows": "active",
-        "ai-eval-rubrics": "active",
-      },
-    },
-    savedItemsByUser: {
-      [DEMO_STUDENT_ID]: [
-        "pathway:web-development",
-        "project:webhook-trust-boundary",
-        "project:design-system-audit",
-        "node:sec-hmac-signatures",
-      ],
-    },
-    submissions: [
-      {
-        id: "sub-seed-1",
-        userId: DEMO_STUDENT_ID,
-        learnerName: "Aarav Sharma",
-        learnerEmail: "aarav.sharma@example.edu",
-        projectSlug: "accessible-learning-portfolio",
-        projectTitle: "Accessible Learning Portfolio & Verification Workspace",
-        pathwaySlug: "web-development",
-        cohortName: "Autumn Engineering Cohort",
-        githubUrl: "https://github.com/example/tgl-capstone-submission",
-        deploymentUrl: "https://tgl-portfolio-demo.example.vercel.app",
-        supportingEvidence: "Unit test logs + axe-core WCAG AA report attached in repo /docs.",
-        artifactUrl: "https://github.com/example/tgl-capstone-submission",
-        summary: "Implemented signed API boundaries, audit logging, and accessible React dashboard.",
-        reflection: "Adding keyboard focus trapping and server-side schema verification caught two edge cases before review.",
-        status: "approved",
-        mentorName: "Kabir Malhotra",
-        mentorFeedback: "Strong API boundaries, clean accessible landmarks, and verified unit tests. Unlocks related internship pathway.",
-        reviewedAt: "2026-11-11T14:30:00.000Z",
-        submittedAt: "2026-11-10T18:10:00.000Z",
-      },
-      {
-        id: "sub-seed-2",
-        userId: DEMO_STUDENT_ID,
-        learnerName: "Aarav Sharma",
-        learnerEmail: "aarav.sharma@example.edu",
-        projectSlug: "webhook-trust-boundary",
-        projectTitle: "HMAC Webhook Verifier & Idempotency Guard",
-        pathwaySlug: "cybersecurity",
-        cohortName: "Infrastructure & Trust Cohort",
-        githubUrl: "https://github.com/example/aarav-webhook-guard",
-        deploymentUrl: null,
-        supportingEvidence: "HMAC replay test trace attached in README.",
-        artifactUrl: "https://github.com/example/aarav-webhook-guard",
-        summary: "Built raw-body HMAC SHA-256 verification handler with replay-dedup table.",
-        reflection: "Testing against re-serialized JSON highlighted why reading raw bytes before parsing is essential.",
-        status: "submitted",
-        mentorName: "Rhea Kulkarni",
-        mentorFeedback: null,
-        reviewedAt: null,
-        submittedAt: "2026-11-12T16:40:00.000Z",
-      },
-      {
-        id: "sub-seed-3",
-        userId: "00000000-0000-4000-8000-000000000103",
-        learnerName: "Diya Nair",
-        learnerEmail: "diya.nair@example.edu",
-        projectSlug: "design-system-audit",
-        projectTitle: "Accessible Multi-Role Interface Critique & Spec",
-        pathwaySlug: "ui-ux-design",
-        cohortName: "Product Craft Cohort",
-        githubUrl: "https://github.com/example/diya-spatial-map",
-        deploymentUrl: "https://diya-audit.example.vercel.app",
-        supportingEvidence: "Mobile 390px layout measurements and VoiceOver checklist.",
-        artifactUrl: "https://github.com/example/diya-spatial-map",
-        summary: "Redesigned pathway overview into an open spatial map with keyboard list toggle and WCAG AA focus states.",
-        reflection: "Testing with VoiceOver showed spatial coordinates need a synchronized list fallback.",
-        status: "submitted",
-        mentorName: "Tara Sengupta",
-        mentorFeedback: null,
-        reviewedAt: null,
-        submittedAt: "2026-11-12T19:05:00.000Z",
-      },
-    ],
-    messages: [
-      {
-        id: "msg-seed-1",
-        userId: DEMO_STUDENT_ID,
-        learnerName: "Aarav Sharma",
-        projectSlug: "accessible-learning-portfolio",
-        nodeId: "mentor-web-critique",
-        topic: "Capstone API & Accessibility Review",
-        authorRole: "student",
-        authorName: "Aarav Sharma",
-        body: "Should the student portfolio display internal audit hashes or human-readable milestone summaries?",
-        resolved: true,
-        createdAt: "2026-11-11T11:20:00.000Z",
-      },
-      {
-        id: "msg-seed-2",
-        userId: DEMO_STUDENT_ID,
-        learnerName: "Aarav Sharma",
-        projectSlug: "accessible-learning-portfolio",
-        nodeId: "mentor-web-critique",
-        topic: "Capstone API & Accessibility Review",
-        authorRole: "mentor",
-        authorName: "Kabir Malhotra",
-        body: "Show learners verified milestone work, repository artifacts, and mentor notes cleanly.",
-        resolved: true,
-        createdAt: "2026-11-11T14:30:00.000Z",
-      },
-      {
-        id: "msg-seed-3",
-        userId: DEMO_STUDENT_ID,
-        learnerName: "Aarav Sharma",
-        projectSlug: "webhook-trust-boundary",
-        nodeId: "sec-hmac-signatures",
-        topic: "Webhook Replay Window Question",
-        authorRole: "student",
-        authorName: "Aarav Sharma",
-        body: "If Razorpay retries a webhook after a 500 response, should event_id deduplication block retries or only block previously processed events?",
-        resolved: false,
-        createdAt: "2026-11-12T17:05:00.000Z",
-      },
-    ],
-    evidence: [
-      {
-        id: "ev-seed-1",
-        userId: DEMO_STUDENT_ID,
-        title: "Mentor approved: Accessible Learning Portfolio & Verification Workspace",
-        kind: "mentor_approval",
-        pathwayTitle: "Web development",
-        relatedSlug: "/projects/accessible-learning-portfolio",
-        recordedAt: "2026-11-11T14:30:00.000Z",
-      },
-      {
-        id: "ev-seed-2",
-        userId: DEMO_STUDENT_ID,
-        title: "Submitted work: HMAC Webhook Verifier & Idempotency Guard",
-        kind: "project_submission",
-        pathwayTitle: "Cybersecurity",
-        relatedSlug: "/projects/webhook-trust-boundary",
-        recordedAt: "2026-11-12T16:40:00.000Z",
-      },
-      {
-        id: "ev-seed-3",
-        userId: DEMO_STUDENT_ID,
-        title: "Completed concept: Semantic HTML & Accessible Widgets",
-        kind: "concept",
-        pathwayTitle: "Web development",
-        relatedSlug: "/pathways/web-development",
-        recordedAt: "2026-11-09T10:15:00.000Z",
-      },
-    ],
+    nodeStatesByUser: {},
+    savedItemsByUser: {},
+    submissions: [],
+    messages: [],
+    evidence: [],
     cohorts: [
       {
-        id: "cohort-eng-autumn",
-        name: "Autumn Engineering Cohort",
-        pathwaySlug: "web-development",
-        mentorName: "Kabir Malhotra",
-        mentorEmail: "kabir.mentor@touchgrasslater.org",
-        learnerCount: 24,
-        status: "active",
-      },
-      {
-        id: "cohort-ai-studio",
-        name: "Applied AI Studio",
-        pathwaySlug: "artificial-intelligence",
-        mentorName: "Dr. Nisha Menon",
-        mentorEmail: "nisha.mentor@touchgrasslater.org",
-        learnerCount: 18,
-        status: "active",
-      },
-      {
-        id: "cohort-infra-trust",
-        name: "Infrastructure & Trust Cohort",
-        pathwaySlug: "cybersecurity",
-        mentorName: "Rhea Kulkarni",
-        mentorEmail: "rhea.mentor@touchgrasslater.org",
-        learnerCount: 16,
-        status: "active",
-      },
-      {
-        id: "cohort-product-craft",
-        name: "Product Craft Cohort",
-        pathwaySlug: "ui-ux-design",
-        mentorName: "Tara Sengupta",
-        mentorEmail: "tara.mentor@touchgrasslater.org",
-        learnerCount: 14,
+        id: "cohort-fg-creative-web",
+        name: "Flowgrid Creative Studio Cohort",
+        pathwaySlug: "creative-web-development",
+        mentorName: "Gokul Raj",
+        mentorEmail: "gokulrajmisox@gmail.com",
+        learnerCount: 0,
         status: "active",
       },
     ],
@@ -296,14 +63,14 @@ function createSeedWorkspace(): WorkspaceStore {
 }
 
 export function getWorkspaceStore(): WorkspaceStore {
-  if (!globalWorkspace.__tglWorkspaceStore) {
-    globalWorkspace.__tglWorkspaceStore = createSeedWorkspace();
+  if (!globalWorkspace.__fgWorkspaceStore) {
+    globalWorkspace.__fgWorkspaceStore = createSeedWorkspace();
   }
-  return globalWorkspace.__tglWorkspaceStore;
+  return globalWorkspace.__fgWorkspaceStore;
 }
 
 export function resetWorkspaceStoreForTest() {
-  globalWorkspace.__tglWorkspaceStore = createSeedWorkspace();
+  globalWorkspace.__fgWorkspaceStore = createSeedWorkspace();
 }
 
 export function getProjectStatusForUser(
@@ -369,8 +136,8 @@ export function setLearnerNodeState(params: {
         userId: params.userId,
         title: `Completed ${node.kind}: ${node.title}`,
         kind: "concept",
-        pathwayTitle: pathway?.title ?? node.pathwaySlug,
-        relatedSlug: `/pathways/${node.pathwaySlug}`,
+        pathwayTitle: pathway?.title ?? "Creative Web Development",
+        relatedSlug: `/courses/${node.pathwaySlug}`,
         recordedAt: new Date().toISOString(),
       });
     }
@@ -414,14 +181,17 @@ export function startLearnerProjectWork(params: {
     learnerEmail: params.learnerEmail,
     projectSlug: project.slug,
     projectTitle: project.title,
+    customProjectTitle: "",
     pathwaySlug: project.pathwaySlug,
     cohortName: project.cohortName,
     githubUrl: "",
     deploymentUrl: null,
+    presentationVideoUrl: null,
+    technologiesUsed: [],
     supportingEvidence: null,
     supportingFiles: [],
     artifactUrl: "",
-    summary: "Project started — preparing deliverables and repository.",
+    summary: "Project initiated — building responsive layout, motion system, and 3D experience.",
     reflection: "",
     status: "in_progress",
     mentorName: project.mentorName,
@@ -431,7 +201,9 @@ export function startLearnerProjectWork(params: {
   };
   store.submissions.unshift(submission);
 
-  const matchingNode = learningNodes.find((n) => n.kind === "project" && n.projectSlug === project.slug);
+  const matchingNode = learningNodes.find(
+    (n) => n.kind === "project" && n.projectSlug === project.slug,
+  );
   if (matchingNode) {
     if (!store.nodeStatesByUser[params.userId]) store.nodeStatesByUser[params.userId] = {};
     if (store.nodeStatesByUser[params.userId][matchingNode.id] !== "completed") {
@@ -447,8 +219,11 @@ export function submitLearnerProjectWork(params: {
   learnerName: string;
   learnerEmail: string;
   projectSlug: string;
+  customProjectTitle?: string;
   githubUrl?: string;
   deploymentUrl?: string | null;
+  presentationVideoUrl?: string | null;
+  technologiesUsed?: string[];
   supportingEvidence?: string | null;
   supportingFiles?: SupportingFileMeta[];
   artifactUrl?: string;
@@ -461,29 +236,39 @@ export function submitLearnerProjectWork(params: {
   const resolvedGithub = (params.githubUrl || params.artifactUrl || "").trim();
   if (!resolvedGithub) return { error: "GitHub repository URL is required." };
 
+  const cleanedTitle = params.customProjectTitle?.trim();
+  const cleanedTech = (params.technologiesUsed ?? [])
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 20);
+
   const store = getWorkspaceStore();
   const now = new Date().toISOString();
 
-  // If learner has an in_progress or revision_required draft for this project, update it or record new submission on top
-  const existingDraft = store.submissions.find(
+  const existingEditable = store.submissions.find(
     (s) =>
       s.userId === params.userId &&
       s.projectSlug === project.slug &&
-      (s.status === "in_progress" || s.status === "revision_required"),
+      s.status !== "approved",
   );
 
   let submission: ProjectSubmissionRecord;
-  if (existingDraft) {
-    existingDraft.githubUrl = resolvedGithub;
-    existingDraft.deploymentUrl = params.deploymentUrl?.trim() || null;
-    existingDraft.supportingEvidence = params.supportingEvidence?.trim() || null;
-    existingDraft.supportingFiles = params.supportingFiles ?? existingDraft.supportingFiles ?? [];
-    existingDraft.artifactUrl = resolvedGithub;
-    existingDraft.summary = params.summary;
-    existingDraft.reflection = params.reflection;
-    existingDraft.status = "submitted";
-    existingDraft.submittedAt = now;
-    submission = existingDraft;
+  if (existingEditable) {
+    existingEditable.projectTitle = cleanedTitle || project.title;
+    existingEditable.customProjectTitle = cleanedTitle || existingEditable.customProjectTitle || "";
+    existingEditable.githubUrl = resolvedGithub;
+    existingEditable.deploymentUrl = params.deploymentUrl?.trim() || null;
+    existingEditable.presentationVideoUrl = params.presentationVideoUrl?.trim() || null;
+    existingEditable.technologiesUsed = cleanedTech;
+    existingEditable.supportingEvidence = params.supportingEvidence?.trim() || null;
+    existingEditable.supportingFiles =
+      params.supportingFiles ?? existingEditable.supportingFiles ?? [];
+    existingEditable.artifactUrl = resolvedGithub;
+    existingEditable.summary = params.summary.trim();
+    existingEditable.reflection = params.reflection.trim();
+    existingEditable.status = "submitted";
+    existingEditable.submittedAt = now;
+    submission = existingEditable;
   } else {
     submission = {
       id: `sub-${randomUUID().slice(0, 8)}`,
@@ -491,16 +276,19 @@ export function submitLearnerProjectWork(params: {
       learnerName: params.learnerName,
       learnerEmail: params.learnerEmail,
       projectSlug: project.slug,
-      projectTitle: project.title,
+      projectTitle: cleanedTitle || project.title,
+      customProjectTitle: cleanedTitle || "",
       pathwaySlug: project.pathwaySlug,
       cohortName: project.cohortName,
       githubUrl: resolvedGithub,
       deploymentUrl: params.deploymentUrl?.trim() || null,
+      presentationVideoUrl: params.presentationVideoUrl?.trim() || null,
+      technologiesUsed: cleanedTech,
       supportingEvidence: params.supportingEvidence?.trim() || null,
       supportingFiles: params.supportingFiles ?? [],
       artifactUrl: resolvedGithub,
-      summary: params.summary,
-      reflection: params.reflection,
+      summary: params.summary.trim(),
+      reflection: params.reflection.trim(),
       status: "submitted",
       mentorName: project.mentorName,
       mentorFeedback: null,
@@ -514,14 +302,16 @@ export function submitLearnerProjectWork(params: {
   store.evidence.unshift({
     id: randomUUID(),
     userId: params.userId,
-    title: `Submitted project work: ${project.title}`,
+    title: `Submitted final project: ${submission.projectTitle}`,
     kind: "project_submission",
-    pathwayTitle: pathway?.title ?? project.pathwaySlug,
-    relatedSlug: `/projects/${project.slug}`,
+    pathwayTitle: pathway?.title ?? "Creative Web Development",
+    relatedSlug: `/courses/${project.pathwaySlug}`,
     recordedAt: now,
   });
 
-  const matchingNode = learningNodes.find((n) => n.kind === "project" && n.projectSlug === project.slug);
+  const matchingNode = learningNodes.find(
+    (n) => n.kind === "project" && n.projectSlug === project.slug,
+  );
   if (matchingNode) {
     if (!store.nodeStatesByUser[params.userId]) store.nodeStatesByUser[params.userId] = {};
     if (store.nodeStatesByUser[params.userId][matchingNode.id] !== "completed") {
@@ -593,14 +383,13 @@ export function reviewLearnerSubmission(params: {
     store.evidence.unshift({
       id: randomUUID(),
       userId: sub.userId,
-      title: `Mentor approved: ${sub.projectTitle}`,
+      title: `Approved final project: ${sub.projectTitle}`,
       kind: "mentor_approval",
-      pathwayTitle: pathway?.title ?? sub.pathwaySlug,
-      relatedSlug: `/projects/${sub.projectSlug}`,
+      pathwayTitle: pathway?.title ?? "Creative Web Development",
+      relatedSlug: `/courses/${sub.pathwaySlug}`,
       recordedAt: now,
     });
 
-    // Update matching project graph node to completed (pathway progress)
     const matchingNode = learningNodes.find(
       (n) => n.kind === "project" && n.projectSlug === sub.projectSlug,
     );
@@ -608,11 +397,6 @@ export function reviewLearnerSubmission(params: {
       if (!store.nodeStatesByUser[sub.userId]) store.nodeStatesByUser[sub.userId] = {};
       store.nodeStatesByUser[sub.userId][matchingNode.id] = "completed";
     }
-
-    // Approving a project updates pathway/course-project completion — NOT auto-completing any internship!
-    // Internships require submitting real internship tasks + final mentor/admin evaluation.
-    const certStore = getMemoryStore();
-    certStore.pathwayCompletedUserIds.add(sub.userId);
   }
 
   return { submission: sub };
@@ -718,11 +502,16 @@ export async function syncWorkspaceSubmissionToFirestore(
           id: submission.id,
           userId: submission.userId,
           learnerName: submission.learnerName,
+          learnerEmail: submission.learnerEmail,
           projectSlug: submission.projectSlug,
+          projectTitle: submission.projectTitle,
+          customProjectTitle: submission.customProjectTitle ?? "",
           pathwaySlug: submission.pathwaySlug,
           cohortName: submission.cohortName,
           githubUrl: submission.githubUrl || "",
           deploymentUrl: submission.deploymentUrl ?? null,
+          presentationVideoUrl: submission.presentationVideoUrl ?? null,
+          technologiesUsed: submission.technologiesUsed ?? [],
           supportingEvidence: submission.supportingEvidence ?? null,
           supportingFiles: submission.supportingFiles ?? [],
           summary: submission.summary,
@@ -781,17 +570,28 @@ function mapFirestoreSubmission(r: Record<string, unknown>): ProjectSubmissionRe
   const projectSlug = String(r.projectSlug ?? "");
   const project = findProjectBySlug(projectSlug);
   const githubUrl = String(r.githubUrl ?? "");
+  const customTitle =
+    typeof r.customProjectTitle === "string" ? r.customProjectTitle : "";
   return {
     id: String(r.id),
     userId: String(r.userId),
-    learnerName: String(r.learnerName ?? "Student"),
+    learnerName: String(r.learnerName ?? "Intern"),
     learnerEmail: String(r.learnerEmail ?? ""),
     projectSlug,
-    projectTitle: project?.title ?? (projectSlug || "Project"),
-    pathwaySlug: String(r.pathwaySlug ?? project?.pathwaySlug ?? "web-development"),
-    cohortName: String(r.cohortName ?? project?.cohortName ?? "Cohort"),
+    projectTitle:
+      (typeof r.projectTitle === "string" && r.projectTitle.trim()) ||
+      customTitle ||
+      project?.title ||
+      "Build an Award-Worthy Interactive Website",
+    customProjectTitle: customTitle,
+    pathwaySlug: String(r.pathwaySlug ?? project?.pathwaySlug ?? "creative-web-development"),
+    cohortName: String(r.cohortName ?? project?.cohortName ?? "Flowgrid Creative Studio Cohort"),
     githubUrl,
     deploymentUrl: (r.deploymentUrl as string | null) ?? null,
+    presentationVideoUrl: (r.presentationVideoUrl as string | null) ?? null,
+    technologiesUsed: Array.isArray(r.technologiesUsed)
+      ? (r.technologiesUsed as string[])
+      : [],
     supportingEvidence: (r.supportingEvidence as string | null) ?? null,
     supportingFiles: Array.isArray(r.supportingFiles)
       ? (r.supportingFiles as SupportingFileMeta[])
@@ -800,7 +600,7 @@ function mapFirestoreSubmission(r: Record<string, unknown>): ProjectSubmissionRe
     summary: String(r.summary ?? ""),
     reflection: String(r.reflection ?? ""),
     status: (r.status as ProjectSubmissionStatus) ?? "submitted",
-    mentorName: String(r.mentorName ?? project?.mentorName ?? "Mentor"),
+    mentorName: String(r.mentorName ?? project?.mentorName ?? "Gokul Raj"),
     mentorFeedback: (r.mentorFeedback as string | null) ?? null,
     reviewedAt:
       typeof r.reviewedAtIso === "string"
@@ -847,12 +647,12 @@ export async function getLearnerSnapshotAsync(userId: string) {
               store.messages.push({
                 id: msgId,
                 userId: String(m.userId),
-                learnerName: String(m.learnerName ?? "Student"),
+                learnerName: String(m.learnerName ?? "Intern"),
                 projectSlug: (m.projectSlug as string | null) ?? null,
                 nodeId: (m.nodeId as string | null) ?? null,
-                topic: String(m.topic ?? "Support"),
+                topic: String(m.topic ?? "Studio Question"),
                 authorRole: m.authorRole === "mentor" ? "mentor" : "student",
-                authorName: String(m.authorName ?? "User"),
+                authorName: String(m.authorName ?? "Gokul Raj"),
                 body: String(m.body ?? ""),
                 resolved: Boolean(m.resolved),
                 createdAt: String(m.createdAt ?? new Date().toISOString()),
@@ -894,10 +694,10 @@ export async function getMentorConsoleDataAsync() {
             if (!store.cohorts.some((x) => x.id === cid)) {
               store.cohorts.unshift({
                 id: cid,
-                name: String(row.name ?? "Cohort"),
-                pathwaySlug: String(row.pathwaySlug ?? "web-development"),
-                mentorName: String(row.mentorName ?? "Mentor"),
-                mentorEmail: String(row.mentorEmail ?? ""),
+                name: String(row.name ?? "Flowgrid Cohort"),
+                pathwaySlug: String(row.pathwaySlug ?? "creative-web-development"),
+                mentorName: String(row.mentorName ?? "Gokul Raj"),
+                mentorEmail: String(row.mentorEmail ?? "gokulrajmisox@gmail.com"),
                 learnerCount: Number(row.learnerCount ?? 0),
                 status: (row.status as CohortRecord["status"]) ?? "active",
               });
@@ -908,7 +708,7 @@ export async function getMentorConsoleDataAsync() {
               store.messages.push({
                 id: mid,
                 userId: String(row.userId ?? ""),
-                learnerName: String(row.learnerName ?? "Learner"),
+                learnerName: String(row.learnerName ?? "Intern"),
                 projectSlug: (row.projectSlug as string | null) ?? null,
                 nodeId: (row.nodeId as string | null) ?? null,
                 topic: String(row.topic ?? "Support"),

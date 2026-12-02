@@ -3,25 +3,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  CheckCircle2,
-  Lock,
-  ShieldCheck,
-} from "lucide-react";
-import { formatInrFromPaise } from "@/lib/certifications/pricing";
+import { ArrowLeft, Lock } from "lucide-react";
 import type { CourseDetailResponse } from "@/lib/courses/store";
-import { RazorpayCheckoutButton } from "@/components/razorpay-checkout-button";
 import type {
-  CertificateIssuanceRecord,
   InternshipApplicationRecord,
   InternshipRecord,
 } from "@/lib/certifications/store";
 import type {
   ProjectSubmissionRecord,
   SupportingFileMeta,
-} from "@/lib/learning-workspace-store";
+} from "@/lib/learning-workspace-types";
 import {
   computeUnifiedProgrammeProgression,
   type ProgressionStepKey,
@@ -48,8 +39,6 @@ const ALL_STEP_KEYS: ProgressionStepKey[] = [
   "project_submitted",
   "project_approved",
   "program_completed",
-  "certificate_unlocked",
-  "certificate_claimed",
 ];
 
 function buildDefaultExpanded(
@@ -75,27 +64,22 @@ export function CourseWorkspaceClient({
   initialLessonId,
   initialInternshipTrack = null,
   initialInternshipApplication = null,
-  initialIssuedCertificate = null,
   initialProgression = null,
   initialEnrolledAt = null,
   initialCompletedOn = null,
-  initialClaimedAt = null,
   initialProjectSubmissions = [],
   user,
-  isSandbox,
 }: {
   initialDetail: CourseDetailResponse;
   initialLessonId?: string;
   initialInternshipTrack?: InternshipRecord | null;
   initialInternshipApplication?: InternshipApplicationRecord | null;
-  initialIssuedCertificate?: CertificateIssuanceRecord | null;
   initialProgression?: UnifiedProgrammeProgression | null;
   initialEnrolledAt?: string | null;
   initialCompletedOn?: string | null;
-  initialClaimedAt?: string | null;
   initialProjectSubmissions?: ProjectSubmissionRecord[];
   user: WorkspaceActor;
-  isSandbox: boolean;
+  isSandbox?: boolean;
 }) {
   const router = useRouter();
   const [detail, setDetail] = useState<CourseDetailResponse>(initialDetail);
@@ -104,13 +88,9 @@ export function CourseWorkspaceClient({
   );
   const [internshipApplication, setInternshipApplication] =
     useState<InternshipApplicationRecord | null>(initialInternshipApplication);
-  const [issuedCertificate, setIssuedCertificate] =
-    useState<CertificateIssuanceRecord | null>(initialIssuedCertificate);
   const [enrolledAt, setEnrolledAt] = useState<string | null>(initialEnrolledAt);
   const [completedOn, setCompletedOn] = useState<string | null>(initialCompletedOn);
-  const [claimedAt, setClaimedAt] = useState<string | null>(initialClaimedAt);
 
-  const [claimingCert, setClaimingCert] = useState(false);
   const [expandedSteps, setExpandedSteps] = useState<Record<ProgressionStepKey, boolean>>(
     () => {
       const base = buildDefaultExpanded(initialProgression);
@@ -154,6 +134,7 @@ export function CourseWorkspaceClient({
   const [busyLessonId, setBusyLessonId] = useState<string | null>(null);
   const [busyExerciseLessonId, setBusyExerciseLessonId] = useState<string | null>(null);
   const [busyKnowledgeLessonId, setBusyKnowledgeLessonId] = useState<string | null>(null);
+  const [busyLessonQuizId, setBusyLessonQuizId] = useState<string | null>(null);
   const [busyModuleQuizId, setBusyModuleQuizId] = useState<string | null>(null);
   const [moduleQuizExplanations, setModuleQuizExplanations] = useState<
     Record<string, Record<string, string>>
@@ -183,36 +164,36 @@ export function CourseWorkspaceClient({
   });
   const [busyQuiz, setBusyQuiz] = useState(false);
 
-  // Capstone project state
+  // Final Capstone Website Project state
   const [submissions, setSubmissions] = useState<ProjectSubmissionRecord[]>(
     initialProjectSubmissions,
   );
+  const latestRevision =
+    initialProjectSubmissions[0]?.status === "revision_required"
+      ? initialProjectSubmissions[0]
+      : null;
+
+  const [customProjectTitle, setCustomProjectTitle] = useState(
+    () => latestRevision?.customProjectTitle ?? "",
+  );
   const [githubUrl, setGithubUrl] = useState(
-    () =>
-      initialProjectSubmissions[0]?.status === "revision_required"
-        ? initialProjectSubmissions[0].githubUrl ||
-          initialProjectSubmissions[0].artifactUrl ||
-          ""
-        : "",
+    () => latestRevision?.githubUrl || latestRevision?.artifactUrl || "",
   );
   const [deploymentUrl, setDeploymentUrl] = useState(
-    () =>
-      initialProjectSubmissions[0]?.status === "revision_required"
-        ? initialProjectSubmissions[0].deploymentUrl ?? ""
-        : "",
+    () => latestRevision?.deploymentUrl ?? "",
+  );
+  const [presentationVideoUrl, setPresentationVideoUrl] = useState(
+    () => latestRevision?.presentationVideoUrl ?? "",
+  );
+  const [technologiesInput, setTechnologiesInput] = useState(
+    () => latestRevision?.technologiesUsed?.join(", ") ?? "React, Three.js, GSAP, Framer Motion, Tailwind CSS",
   );
   const [supportingEvidence, setSupportingEvidence] = useState(
-    () =>
-      initialProjectSubmissions[0]?.status === "revision_required"
-        ? initialProjectSubmissions[0].supportingEvidence ?? ""
-        : "",
+    () => latestRevision?.supportingEvidence ?? "",
   );
   const [supportingFiles, setSupportingFiles] = useState<SupportingFileMeta[]>([]);
   const [summary, setSummary] = useState(
-    () =>
-      initialProjectSubmissions[0]?.status === "revision_required"
-        ? initialProjectSubmissions[0].summary ?? ""
-        : "",
+    () => latestRevision?.summary ?? "",
   );
   const [reflection, setReflection] = useState("");
   const [submittingProject, setSubmittingProject] = useState(false);
@@ -225,11 +206,9 @@ export function CourseWorkspaceClient({
     const fresh = (await res.json()) as CourseDetailResponse & {
       internshipTrack?: InternshipRecord | null;
       internshipApplication?: InternshipApplicationRecord | null;
-      issuedCertificate?: CertificateIssuanceRecord | null;
       progression?: UnifiedProgrammeProgression | null;
       enrolledAt?: string | null;
       completedOn?: string | null;
-      claimedAt?: string | null;
       projectSubmissions?: ProjectSubmissionRecord[];
     };
     setDetail(fresh);
@@ -239,12 +218,8 @@ export function CourseWorkspaceClient({
     if ("internshipApplication" in fresh) {
       setInternshipApplication(fresh.internshipApplication ?? null);
     }
-    if ("issuedCertificate" in fresh) {
-      setIssuedCertificate(fresh.issuedCertificate ?? null);
-    }
     if ("enrolledAt" in fresh) setEnrolledAt(fresh.enrolledAt ?? null);
     if ("completedOn" in fresh) setCompletedOn(fresh.completedOn ?? null);
-    if ("claimedAt" in fresh) setClaimedAt(fresh.claimedAt ?? null);
     if ("projectSubmissions" in fresh && fresh.projectSubmissions) {
       setSubmissions(fresh.projectSubmissions);
     }
@@ -310,16 +285,12 @@ export function CourseWorkspaceClient({
         internshipApplication?.status === "completed" &&
           internshipApplication?.mentor_approved,
       ),
-      certificateStatus: issuedCertificate?.issuance_status ?? "none",
-      certificateClaimed: Boolean(claimedAt),
     });
   }, [
     detail,
     internshipTrack,
     internshipApplication,
     submissions,
-    issuedCertificate,
-    claimedAt,
     user?.role,
   ]);
 
@@ -356,6 +327,33 @@ export function CourseWorkspaceClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "visit_lesson", lessonId }),
       }).catch(() => {});
+    },
+    [detail.locked, detail.course.slug],
+  );
+
+  const handleSaveVideoProgress = useCallback(
+    (lessonId: string, seconds: number) => {
+      if (detail.locked) return;
+      setDetail((prev) => {
+        if (prev.locked) return prev;
+        return {
+          ...prev,
+          videoProgressSeconds: {
+            ...prev.videoProgressSeconds,
+            [lessonId]: seconds,
+          },
+        };
+      });
+      fetch(`/api/courses/${detail.course.slug}/progress`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_video_progress",
+          lessonId,
+          seconds,
+        }),
+      }).catch(() => {});
+      setNotice("Video playback checkpoint saved.");
     },
     [detail.locked, detail.course.slug],
   );
@@ -466,6 +464,42 @@ export function CourseWorkspaceClient({
     }
   };
 
+  const handleSubmitLessonQuiz = async (
+    lessonId: string,
+    answers: Record<string, number>,
+  ) => {
+    if (detail.locked) return;
+    setBusyLessonQuizId(lessonId);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(`/api/courses/${detail.course.slug}/progress`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "submit_lesson_quiz", lessonId, answers }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Could not grade lesson quiz.");
+        return;
+      }
+      setDetail((prev) => {
+        if (prev.locked) return prev;
+        return {
+          ...prev,
+          lessonQuizAttempts: data.lessonQuizAttempts ?? prev.lessonQuizAttempts,
+        };
+      });
+      setNotice(
+        data.attempt?.passed
+          ? `Lesson quiz passed (${data.attempt.scorePercent}%). You can now mark this lesson complete.`
+          : `Lesson quiz scored ${data.attempt?.scorePercent ?? 0}%. Review explanations and retry (70%+ needed).`,
+      );
+    } finally {
+      setBusyLessonQuizId(null);
+    }
+  };
+
   const handleSubmitModuleQuiz = async (
     moduleId: string,
     answers: Record<string, number>,
@@ -544,7 +578,7 @@ export function CourseWorkspaceClient({
           assignmentSubmissions: data.assignmentSubmissions ?? prev.assignmentSubmissions,
         };
       });
-      setNotice("Course assignment saved.");
+      setNotice("Practice checkpoint saved.");
     } finally {
       setBusyAssignmentId(null);
     }
@@ -586,8 +620,8 @@ export function CourseWorkspaceClient({
       });
       setNotice(
         data.attempt?.passed
-          ? `Quiz passed (${data.attempt.scorePercent}%). Practical Project Assignment is now unlocked.`
-          : `Quiz scored ${data.attempt?.scorePercent ?? 0}%. Review feedback and retake anytime.`,
+          ? `Assessment passed (${data.attempt.scorePercent}%). Your Final Project submission is now unlocked.`
+          : `Assessment scored ${data.attempt?.scorePercent ?? 0}%. Review feedback and retake anytime.`,
       );
       await refreshDetail();
     } finally {
@@ -621,7 +655,7 @@ export function CourseWorkspaceClient({
       }
       await refreshDetail();
       jumpToStep("project_submitted");
-      setNotice("Project Assignment started. Submit your GitHub build below when ready.");
+      setNotice("Final Project started. Submit your live site and GitHub repository below when ready.");
     } finally {
       setSubmittingProject(false);
     }
@@ -648,9 +682,14 @@ export function CourseWorkspaceClient({
   const handleSubmitProject = async () => {
     if (detail.locked) return;
     if (!githubUrl.trim() || summary.trim().length < 10) {
-      setError("Provide a valid GitHub repository URL and at least a 10-character summary.");
+      setError("Provide a valid GitHub repository URL and at least a 10-character project description.");
       throw new Error("Missing project fields");
     }
+    const technologiesUsed = technologiesInput
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+
     setSubmittingProject(true);
     setError("");
     setNotice("");
@@ -661,9 +700,12 @@ export function CourseWorkspaceClient({
         body: JSON.stringify({
           action: "submit_project",
           projectSlug: detail.project.slug,
+          customProjectTitle: customProjectTitle.trim(),
           githubUrl: githubUrl.trim(),
           artifactUrl: githubUrl.trim(),
           deploymentUrl: deploymentUrl.trim(),
+          presentationVideoUrl: presentationVideoUrl.trim(),
+          technologiesUsed,
           supportingEvidence: supportingEvidence.trim(),
           supportingFiles,
           summary: summary.trim(),
@@ -698,362 +740,43 @@ export function CourseWorkspaceClient({
       setReflection("");
       setSupportingFiles([]);
       await refreshDetail();
-      setNotice("Project submitted for mentor evaluation.");
+      setNotice("Final Project submitted for administrator review.");
     } finally {
       setSubmittingProject(false);
     }
   };
 
-  const handleClaimIncludedCertificate = async () => {
-    setClaimingCert(true);
-    setError("");
-    setNotice("");
-    try {
-      const res = await fetch("/api/certificates/claim", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ internshipApplicationId: internshipApplication?.id ?? null }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Could not claim included certificate.");
-        return;
-      }
-      if (data.issuance) {
-        setIssuedCertificate(data.issuance);
-        if (data.claimedAt) setClaimedAt(data.claimedAt);
-        setNotice(
-          `Official Certificate issued (${data.issuance.certificate_id}). Your verified PDF is ready below.`,
-        );
-      }
-      await refreshDetail();
-      jumpToStep("certificate_claimed");
-    } finally {
-      setClaimingCert(false);
-    }
-  };
-
-  const handleDownloadCertificate = () => {
-    if (!issuedCertificate) return;
-    if (!claimedAt) {
-      setClaimedAt(new Date().toISOString());
-      fetch("/api/certificates/claim", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirmCertificateId: issuedCertificate.certificate_id }),
-      }).catch(() => {});
-    }
-  };
-
   const course = detail.course;
 
-  /* LOCKED VISITOR VIEW — Syllabus, Skills, Project Preview & Single-Fee Enrolment */
+  /* LOCKED / UNASSIGNED VIEW — zero syllabus/curriculum leak */
   if (detail.locked) {
     return (
-      <div className="mx-auto max-w-[1280px] px-6 pb-24 pt-28 text-foreground md:px-12 md:pt-36">
-        <div className="border-b border-border pb-8">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="mx-auto max-w-[820px] px-6 pb-24 pt-32 text-foreground">
+        <div className="tgl-glass rounded-3xl p-8 text-center space-y-4">
+          <div className="mx-auto grid size-12 place-items-center rounded-2xl border border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300">
+            <Lock size={20} aria-hidden="true" />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-[-0.03em] text-foreground">
+            Course Access Restricted — Contact your Flowgrid administrator
+          </h1>
+          <p className="text-xs leading-6 text-muted-foreground sm:text-sm">
+            {course.title} is currently not assigned to your intern account. Ask your Flowgrid administrator to enable access.
+          </p>
+          <div className="pt-2">
             <Link
-              href="/programmes"
-              className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+              href="/learn"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-xs font-medium text-primary-foreground"
             >
               <ArrowLeft size={14} aria-hidden="true" />
-              Explore all programmes
+              Back to My Learning
             </Link>
-            <span className="text-xs font-medium text-accent">
-              {course.category} · {course.estimatedHours}h study + {course.internshipDurationWeeks}-week internship
-            </span>
           </div>
-
-          <div className="mt-5 grid gap-8 lg:grid-cols-[1.2fr_.8fr] lg:items-end">
-            <div>
-              <h1 className="text-3xl font-semibold tracking-[-0.04em] sm:text-5xl">
-                {course.title}
-              </h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-                {course.subtitle}
-              </p>
-              {course.skills.length > 0 && (
-                <p className="mt-3 text-xs text-accent">
-                  Skills taught:{" "}
-                  <span className="text-foreground/85">{course.skills.join(" · ")}</span>
-                </p>
-              )}
-              <p className="mt-3 text-xs text-muted-foreground">
-                Lead Mentor: <strong className="text-foreground">{course.mentorName}</strong> ·{" "}
-                {course.mentorRole} · Included Internship:{" "}
-                <span className="font-medium text-accent">{course.linkedInternshipTitle}</span>
-              </p>
-            </div>
-
-            <div className="tgl-glass rounded-2xl p-5 text-xs">
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-muted-foreground">Programme access</span>
-                <span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300">
-                  <Lock size={13} aria-hidden="true" />
-                  Syllabus preview
-                </span>
-              </div>
-              <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">
-                <span className="text-muted-foreground">Single programme fee</span>
-                <span className="font-mono text-xl font-semibold tabular-nums text-foreground">
-                  {formatInrFromPaise(course.pricePaise)}{" "}
-                  <span className="text-xs font-normal text-muted-foreground">all-inclusive</span>
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-10 grid gap-10 lg:grid-cols-[1.15fr_.85fr]">
-          <div className="space-y-8">
-            <section className="tgl-glass rounded-3xl p-6 sm:p-7">
-              <h2 className="text-lg font-semibold tracking-[-0.03em] text-foreground">
-                Skills taught &amp; learning outcomes
-              </h2>
-              <p className="mt-1.5 text-xs text-muted-foreground">
-                Complete technical capabilities and deliverables included in this {course.estimatedHours}-hour course:
-              </p>
-              {course.skills.length > 0 && (
-                <p className="mt-4 rounded-xl border border-border bg-card px-4 py-3 text-xs font-medium text-accent">
-                  {course.skills.join(" · ")}
-                </p>
-              )}
-              <ul className="mt-4 space-y-2.5 text-xs leading-6 text-foreground/85">
-                {course.outcomes.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5">
-                    <CheckCircle2
-                      size={14}
-                      className="mt-1 shrink-0 text-accent"
-                      aria-hidden="true"
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-
-              {course.prerequisites.length > 0 && (
-                <div className="mt-6 border-t border-border pt-5">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    Prerequisites before starting
-                  </h3>
-                  <ul className="mt-2.5 space-y-1.5 text-xs leading-6 text-muted-foreground">
-                    {course.prerequisites.map((pre) => (
-                      <li key={pre} className="flex items-start gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="mt-2 size-1.5 shrink-0 rounded-full bg-accent"
-                        />
-                        <span>{pre}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </section>
-
-            <section className="tgl-glass rounded-3xl p-6 sm:p-7">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold tracking-[-0.03em] text-foreground">
-                  Course syllabus ({detail.syllabusModules.length} modules)
-                </h2>
-                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Lock size={13} aria-hidden="true" />
-                  Notes, videos, quizzes &amp; assignments locked until enrolled
-                </span>
-              </div>
-
-              <div className="mt-5 space-y-4">
-                {detail.syllabusModules.map((mod) => (
-                  <article key={mod.id} className="tgl-subsurface rounded-2xl p-5">
-                    <div className="flex items-baseline justify-between gap-4">
-                      <p className="font-mono text-xs font-semibold text-accent">
-                        Module 0{mod.sortOrder}
-                      </p>
-                      <span className="text-[11px] tabular-nums text-muted-foreground">
-                        {mod.estimatedMinutes} min total
-                      </span>
-                    </div>
-                    <h3 className="mt-1.5 text-base font-semibold text-foreground">
-                      {mod.title}
-                    </h3>
-                    <p className="mt-1 text-xs leading-5 text-muted-foreground">{mod.summary}</p>
-                    <ul className="mt-4 space-y-2 border-t border-border pt-3">
-                      {mod.lessons.map((lesson) => (
-                        <li
-                          key={lesson.id}
-                          className="flex items-center justify-between gap-3 text-xs text-foreground/80"
-                        >
-                          <span className="flex items-center gap-2">
-                            <Lock
-                              size={12}
-                              className="shrink-0 text-muted-foreground"
-                              aria-hidden="true"
-                            />
-                            <span>{lesson.title}</span>
-                          </span>
-                          <span className="shrink-0 text-[11px] text-muted-foreground">
-                            {lesson.lessonType === "video"
-                              ? "Curated video"
-                              : lesson.lessonType === "project_milestone"
-                                ? "Project milestone"
-                                : "Study notes"}{" "}
-                            · {lesson.durationLabel}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            <section className="tgl-glass rounded-3xl p-6">
-              <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-accent">
-                Practical Project, Internship Tasks &amp; Completion Criteria
-              </p>
-              <h2 className="mt-2 text-lg font-semibold text-foreground">
-                {detail.projectPreview.title}
-              </h2>
-              <p className="mt-2 text-xs leading-6 text-muted-foreground">
-                {detail.projectPreview.summary}
-              </p>
-              <p className="mt-3 text-[11px] text-muted-foreground">
-                {detail.projectPreview.milestoneCount} milestones ·{" "}
-                {detail.projectPreview.deliverableCount} deliverables · Reviewed by{" "}
-                {detail.projectPreview.mentorName} ({detail.projectPreview.mentorRole})
-              </p>
-
-              <div className="mt-5 space-y-3 border-t border-border pt-4 text-xs">
-                <p className="font-semibold text-foreground">
-                  Included Internship: {course.linkedInternshipTitle} (
-                  {course.internshipDurationWeeks} weeks)
-                </p>
-                {internshipTrack?.tasks && internshipTrack.tasks.length > 0 && (
-                  <ul className="space-y-2 text-foreground/80">
-                    {internshipTrack.tasks.map((task) => (
-                      <li key={task.id} className="tgl-subsurface rounded-xl px-3.5 py-2.5">
-                        <span className="font-semibold text-foreground">{task.title}</span>{" "}
-                        <span className="text-accent">({task.deadlineLabel})</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div className="mt-5 border-t border-border pt-4 text-xs">
-                <p className="font-semibold text-foreground">
-                  Completion requirements for your included certificate (₹0 extra)
-                </p>
-                <ul className="mt-2.5 space-y-1.5 text-foreground/80">
-                  {course.completionRequirements.map((req) => (
-                    <li key={req} className="flex items-start gap-2">
-                      <CheckCircle2
-                        size={13}
-                        className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-300"
-                        aria-hidden="true"
-                      />
-                      <span>{req}</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-3 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                  {course.includedCertificateTitle}: {course.certificateInfo}
-                </p>
-              </div>
-            </section>
-          </div>
-
-          <aside className="self-start space-y-6 lg:sticky lg:top-24">
-            <section className="tgl-glass-strong rounded-3xl p-6 sm:p-7">
-              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-accent">
-                All-inclusive single enrolment fee
-              </p>
-              <div className="mt-3 flex items-baseline justify-between gap-4">
-                <h2 className="text-xl font-semibold tracking-[-0.03em] text-foreground">
-                  Enrol Now
-                </h2>
-                <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
-                  {formatInrFromPaise(course.pricePaise)}
-                </span>
-              </div>
-              <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                Pay once to unlock course lessons, assignments, practical project feedback, internship tasks, and your included Internship Completion Certificate (₹0 extra after mentor approval).
-              </p>
-
-              <div className="mt-4 space-y-2 border-t border-border pt-4 text-xs">
-                <p className="font-semibold text-foreground">Everything included with this payment:</p>
-                <ul className="space-y-1.5 text-foreground/80">
-                  {course.includes.map((inc) => (
-                    <li key={inc} className="flex items-start gap-2">
-                      <CheckCircle2
-                        size={13}
-                        className="mt-1 shrink-0 text-emerald-600 dark:text-emerald-300"
-                        aria-hidden="true"
-                      />
-                      <span>{inc}</span>
-                    </li>
-                  ))}
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2
-                      size={13}
-                      className="mt-1 shrink-0 text-emerald-600 dark:text-emerald-300"
-                      aria-hidden="true"
-                    />
-                    <span>{course.assignmentCount} hands-on assignments &amp; graded assessment</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2
-                      size={13}
-                      className="mt-1 shrink-0 text-emerald-600 dark:text-emerald-300"
-                      aria-hidden="true"
-                    />
-                    <span>Official {course.includedCertificateTitle} (₹0 extra fee)</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="mt-5 border-t border-border pt-5">
-                {!user || user.isSandbox || isSandbox ? (
-                  <Link
-                    href={`/auth/login?next=${encodeURIComponent(`/courses/${course.slug}`)}`}
-                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 text-xs font-medium text-accent-foreground"
-                  >
-                    Sign in to Enrol Now ({formatInrFromPaise(course.pricePaise)})
-                    <ArrowUpRight size={14} aria-hidden="true" />
-                  </Link>
-                ) : (
-                  <RazorpayCheckoutButton
-                    orderKind="programme_enrollment"
-                    courseId={course.id}
-                    productName={course.title}
-                    pricePaise={course.pricePaise}
-                    courseDuration={`${course.estimatedHours}h course + ${course.internshipDurationWeeks}-wk internship`}
-                    whatYouReceive={course.includes}
-                    eligible={true}
-                    alreadyEnrolled={false}
-                    studentName={user?.name}
-                    studentEmail={user?.email}
-                    onSuccess={() => void refreshDetail()}
-                  />
-                )}
-              </div>
-
-              <div className="tgl-subsurface mt-5 rounded-2xl p-4 text-xs leading-5 text-muted-foreground">
-                <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                  <ShieldCheck size={14} className="text-accent" aria-hidden="true" />
-                  One-fee guarantee · No hidden certificate cost
-                </p>
-                <p className="mt-1.5">{course.internshipDisclosure}</p>
-              </div>
-            </section>
-          </aside>
         </div>
       </div>
     );
   }
 
-  /* UNLOCKED UNIFIED LEARNING WORKSPACE — Single Coursera-Style Page + 9-Step Linear Roadmap */
+  /* UNLOCKED UNIFIED COURSE WORKSPACE */
   const progression = liveProgression!;
 
   return (
@@ -1062,7 +785,6 @@ export function CourseWorkspaceClient({
         course={course}
         progression={progression}
         enrolledAt={enrolledAt}
-        hasInternshipApplication={Boolean(internshipApplication)}
         onContinueLearning={() => {
           jumpToStep(progression.currentStep.key);
           if (
@@ -1104,10 +826,8 @@ export function CourseWorkspaceClient({
             onJumpToStep={jumpToStep}
             enrolledAt={enrolledAt}
             completedOn={completedOn}
-            studentName={user?.name ?? "Verified Learner"}
             internshipTrack={internshipTrack}
             internshipApplication={internshipApplication}
-            issuedCertificate={issuedCertificate}
             activeLessonId={activeLessonId}
             onSelectLessonId={handleSelectLessonId}
             busyLessonId={busyLessonId}
@@ -1116,6 +836,9 @@ export function CourseWorkspaceClient({
             onToggleExerciseComplete={handleToggleExerciseComplete}
             busyKnowledgeLessonId={busyKnowledgeLessonId}
             onSubmitKnowledgeCheck={handleSubmitKnowledgeCheck}
+            busyLessonQuizId={busyLessonQuizId}
+            onSubmitLessonQuiz={handleSubmitLessonQuiz}
+            onSaveVideoProgress={handleSaveVideoProgress}
             busyModuleQuizId={busyModuleQuizId}
             moduleQuizExplanations={moduleQuizExplanations}
             onSubmitModuleQuiz={handleSubmitModuleQuiz}
@@ -1137,15 +860,21 @@ export function CourseWorkspaceClient({
             }
             onSubmitQuiz={handleSubmitQuiz}
             submissions={submissions}
+            customProjectTitle={customProjectTitle}
             githubUrl={githubUrl}
             deploymentUrl={deploymentUrl}
+            presentationVideoUrl={presentationVideoUrl}
+            technologiesInput={technologiesInput}
             supportingEvidence={supportingEvidence}
             supportingFiles={supportingFiles}
             summary={summary}
             reflection={reflection}
             submittingProject={submittingProject}
+            onCustomProjectTitleChange={setCustomProjectTitle}
             onGithubUrlChange={setGithubUrl}
             onDeploymentUrlChange={setDeploymentUrl}
+            onPresentationVideoUrlChange={setPresentationVideoUrl}
+            onTechnologiesInputChange={setTechnologiesInput}
             onSupportingEvidenceChange={setSupportingEvidence}
             onSupportingFilesChange={handleSupportingFilesChange}
             onRemoveSupportingFile={(name) =>
@@ -1155,9 +884,6 @@ export function CourseWorkspaceClient({
             onReflectionChange={setReflection}
             onStartProject={() => void handleStartProject()}
             onSubmitProject={handleSubmitProject}
-            claimingCert={claimingCert}
-            onClaimCertificate={handleClaimIncludedCertificate}
-            onDownloadCertificate={handleDownloadCertificate}
             onRefreshWorkspace={refreshDetail}
           />
         </div>

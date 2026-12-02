@@ -32,7 +32,7 @@ import type {
   ProjectSubmissionRecord,
   ProjectSubmissionStatus,
   SupportingFileMeta,
-} from "@/lib/learning-workspace-store";
+} from "@/lib/learning-workspace-types";
 import SlideCommit from "@/components/react-bits/SlideCommit";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import { syncProjectSubmissionToFirestore } from "@/lib/firebase/firestore-sync";
@@ -332,7 +332,7 @@ export function ProjectWorkspaceClient({
     <div className="space-y-8 text-foreground">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href={linkedCourseSlug ? `/programmes/${linkedCourseSlug}` : "/learn"}
+          href={linkedCourseSlug ? `/courses/${linkedCourseSlug}` : "/learn"}
           className="inline-flex min-h-11 items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft size={14} aria-hidden="true" />
@@ -348,10 +348,10 @@ export function ProjectWorkspaceClient({
             {saved ? "Saved project" : "Save project"}
           </button>
           <Link
-            href="/learn/portfolio"
+            href="/learn?tab=projects"
             className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground"
           >
-            My Portfolio <ArrowUpRight size={13} aria-hidden="true" />
+            Final Project Hub <ArrowUpRight size={13} aria-hidden="true" />
           </Link>
         </div>
       </div>
@@ -372,10 +372,10 @@ export function ProjectWorkspaceClient({
                   "Complete all prerequisite learning modules and pass the graded quiz in the unified learning workspace before starting or submitting this project."}
               </p>
               <Link
-                href={linkedCourseSlug ? `/programmes/${linkedCourseSlug}` : "/learn"}
+                href={linkedCourseSlug ? `/courses/${linkedCourseSlug}` : "/learn"}
                 className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-xs font-medium text-accent-foreground"
               >
-                Open Unified Programme Workspace
+                Open Course Workspace
                 <ArrowUpRight size={14} aria-hidden="true" />
               </Link>
             </div>
@@ -823,7 +823,7 @@ export function ProjectWorkspaceClient({
             {relatedConcepts.map((c) => (
               <Link
                 key={c.id}
-                href={`/pathways/${c.pathwaySlug}`}
+                href={`/courses/creative-web-development`}
                 className="tgl-subsurface flex min-h-11 items-center justify-between rounded-xl px-4 py-3 text-xs hover:border-foreground/25"
               >
                 <div>

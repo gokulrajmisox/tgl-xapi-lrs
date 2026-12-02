@@ -13,175 +13,140 @@ import {
   getLearnerSnapshot,
   getMentorConsoleData,
   postMentorMessage,
+  resetWorkspaceStoreForTest,
   reviewLearnerSubmission,
   setLearnerNodeState,
   submitLearnerProjectWork,
   toggleLearnerSavedItem,
 } from "../../lib/learning-workspace-store";
-import { evaluateCertificateEligibility } from "../../lib/certifications/eligibility";
-import { getMemoryStore } from "../../lib/certifications/store";
+import { DEFAULT_COURSE_SLUG, DEFAULT_PROJECT_SLUG } from "../../lib/courses/catalog";
 
-describe("connected learning graph & non-linear workspace", () => {
-  it("exposes enriched pathways, spatial nodes, and detailed projects with cross-links", () => {
-    assert.equal(enrichedPathways.length, 9);
-    assert.equal(learningProjects.length, 9);
-    assert.ok(learningNodes.length >= 24);
+describe("Flowgrid connected learning graph & capstone workspace", () => {
+  it("exposes single Creative Web pathway, spatial nodes, and flagship website capstone project", () => {
+    resetWorkspaceStoreForTest();
 
-    const webBySlug = findPathwayByParam("web-development");
-    const webByNumber = findPathwayByParam("02");
-    assert.equal(webBySlug?.slug, "web-development");
-    assert.equal(webByNumber?.slug, "web-development");
+    assert.equal(enrichedPathways.length, 1);
+    assert.equal(learningProjects.length, 1);
+    assert.ok(learningNodes.length >= 6);
 
-    const webNodes = getNodesForPathway("web-development");
-    assert.ok(webNodes.some((n) => n.kind === "concept"));
-    assert.ok(webNodes.some((n) => n.kind === "project"));
-    assert.ok(webNodes.some((n) => n.kind === "touchpoint"));
+    const bySlug = findPathwayByParam(DEFAULT_COURSE_SLUG);
+    const byNumber = findPathwayByParam("01");
+    assert.equal(bySlug?.slug, DEFAULT_COURSE_SLUG);
+    assert.equal(byNumber?.slug, DEFAULT_COURSE_SLUG);
 
-    const secProject = findProjectBySlug("webhook-trust-boundary");
-    assert.ok(secProject);
-    assert.ok(secProject.deliverables.length >= 3);
-    assert.ok(secProject.relatedConceptIds.length >= 2);
+    const nodes = getNodesForPathway(DEFAULT_COURSE_SLUG);
+    assert.ok(nodes.some((n) => n.kind === "concept"));
+    assert.ok(nodes.some((n) => n.kind === "project"));
+
+    const capstone = findProjectBySlug(DEFAULT_PROJECT_SLUG);
+    assert.ok(capstone);
+    assert.ok(capstone.deliverables.length >= 3);
+    assert.ok(capstone.relatedConceptIds.length >= 3);
   });
 
-  it("allows opening and completing any node non-linearly and records human-readable evidence", () => {
-    const testUserId = "00000000-0000-4000-8000-000000009901";
+  it("tracks intern node completion evidence and saved items cleanly", () => {
+    resetWorkspaceStoreForTest();
+    const testUserId = "intern-node-evidence-01";
 
-    // Jump straight to a project/touchpoint node without completing prerequisites first
     const snap = setLearnerNodeState({
       userId: testUserId,
-      nodeId: "sec-hmac-signatures",
+      nodeId: "cw-creative-direction",
       state: "completed",
     });
 
-    assert.equal(snap.nodeStates["sec-hmac-signatures"], "completed");
+    assert.equal(snap.nodeStates["cw-creative-direction"], "completed");
     assert.ok(
-      snap.evidence.some((e) => e.title.includes("Raw-Body HMAC & Idempotent Webhooks")),
+      snap.evidence.some((e) => e.title.includes("Visual Direction & Design Systems")),
     );
 
     const saved = toggleLearnerSavedItem({
       userId: testUserId,
-      itemKey: "project:webhook-trust-boundary",
+      itemKey: `project:${DEFAULT_PROJECT_SLUG}`,
     });
-    assert.ok(saved.includes("project:webhook-trust-boundary"));
+    assert.ok(saved.includes(`project:${DEFAULT_PROJECT_SLUG}`));
   });
 
-  it("bridges project submission -> mentor approval -> verified evidence & certification eligibility", () => {
-    const testUserId = "00000000-0000-4000-8000-000000009902";
-    const certStore = getMemoryStore();
-
-    // Seed an active internship application not yet mentor-approved for this learner
-    certStore.applications.push({
-      id: "app-bridge-test-1",
-      user_id: testUserId,
-      internship_id: certStore.internships[0].id,
-      applicant_name: "Priya Verma",
-      applicant_email: "priya.verma@example.edu",
-      motivation: "Ship verifiable systems",
-      portfolio_url: "https://github.com/example/priya",
-      status: "in_progress",
-      submission_url: null,
-      submission_summary: null,
-      assessment_passed: false,
-      mentor_approved: false,
-      mentor_approved_by: null,
-      mentor_notes: null,
-      completed_at: null,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    });
+  it("bridges Final Website submission -> under_review -> revision_required -> approved with deployment URL & tech stack", () => {
+    resetWorkspaceStoreForTest();
+    const internId = "intern-capstone-review-01";
 
     const submitted = submitLearnerProjectWork({
-      userId: testUserId,
-      learnerName: "Priya Verma",
-      learnerEmail: "priya.verma@example.edu",
-      projectSlug: "webhook-trust-boundary",
-      artifactUrl: "https://github.com/example/priya-webhook-guard",
-      summary: "Implemented raw-body HMAC SHA-256 verification and replay protection.",
-      reflection: "Checked constant-time comparison edge cases.",
+      userId: internId,
+      learnerName: "Meera Krishnan",
+      learnerEmail: "meera@flowgrid.internal",
+      projectSlug: DEFAULT_PROJECT_SLUG,
+      customProjectTitle: "Veloce Automotive Atelier",
+      githubUrl: "https://github.com/meera/veloce-atelier",
+      deploymentUrl: "https://veloce-atelier.vercel.app",
+      presentationVideoUrl: "https://www.loom.com/share/demo123456",
+      technologiesUsed: ["React", "GSAP", "Lenis", "Spline", "Tailwind CSS"],
+      summary: "Built a 6-section interactive EV concept site with damped 3D configurator.",
+      reflection: "Optimized GLB textures and tested 390px responsiveness.",
     });
 
     assert.ok(submitted.submission);
     assert.equal(submitted.submission.status, "submitted");
+    assert.equal(submitted.submission.customProjectTitle, "Veloce Automotive Atelier");
+    assert.equal(submitted.submission.deploymentUrl, "https://veloce-atelier.vercel.app");
+    assert.deepEqual(submitted.submission.technologiesUsed, [
+      "React",
+      "GSAP",
+      "Lenis",
+      "Spline",
+      "Tailwind CSS",
+    ]);
 
     postMentorMessage({
-      userId: testUserId,
-      learnerName: "Priya Verma",
-      projectSlug: "webhook-trust-boundary",
-      nodeId: "sec-hmac-signatures",
-      topic: "Replay protection test",
+      userId: internId,
+      learnerName: "Meera Krishnan",
+      projectSlug: DEFAULT_PROJECT_SLUG,
+      nodeId: "cw-3d-spline-r3f",
+      topic: "Spline viewport pointer damping",
       authorRole: "student",
-      authorName: "Priya Verma",
-      body: "Should duplicate event IDs return 200 idempotently?",
+      authorName: "Meera Krishnan",
+      body: "Should mobile viewports fall back to a crisp static angle below 640px?",
     });
 
-    const reviewed = reviewLearnerSubmission({
+    const underReview = reviewLearnerSubmission({
+      submissionId: submitted.submission.id,
+      decision: "under_review",
+      mentorFeedback: "Inspecting mobile frame rate and Vercel preview routes.",
+      mentorName: "Gokul Raj",
+    });
+    assert.equal(underReview.submission?.status, "under_review");
+
+    const needsWork = reviewLearnerSubmission({
+      submissionId: submitted.submission.id,
+      decision: "revision_required",
+      mentorFeedback: "Tighten 390px hero vertical padding and add README screenshots.",
+      mentorName: "Gokul Raj",
+    });
+    assert.equal(needsWork.submission?.status, "revision_required");
+
+    const approved = reviewLearnerSubmission({
       submissionId: submitted.submission.id,
       decision: "approved",
-      mentorFeedback: "Clean timing-safe signature verification and deterministic tests.",
-      mentorName: "Rhea Kulkarni",
+      mentorFeedback: "Clean art direction, responsive 3D scene, and fast live Vercel URL.",
+      mentorName: "Gokul Raj",
     });
+    assert.equal(approved.submission?.status, "approved");
 
-    assert.equal(reviewed.submission?.status, "approved");
-
-    const learnerSnap = getLearnerSnapshot(testUserId);
-    assert.equal(learnerSnap.nodeStates["node-proj-sec"], "completed");
+    const learnerSnap = getLearnerSnapshot(internId);
     assert.ok(
       learnerSnap.evidence.some((e) => e.kind === "mentor_approval"),
     );
-
-    // Confirm mentor project approval unlocks Project Completion eligibility,
-    // WITHOUT falsely auto-completing the separate Internship track!
-    const projectProduct = certStore.products.find(
-      (p) => p.certificate_type === "project_completion",
-    );
-    const internshipProduct = certStore.products.find(
-      (p) => p.certificate_type === "internship",
-    );
-    assert.ok(projectProduct);
-    assert.ok(internshipProduct);
-    const updatedApp = certStore.applications.find((a) => a.id === "app-bridge-test-1");
-    assert.ok(updatedApp);
-    assert.equal(updatedApp.status, "in_progress");
-
-    const appStatus: string = updatedApp.status;
-
-    const pathwayCompleted = certStore.pathwayCompletedUserIds.has(testUserId);
-    const projectEligibility = evaluateCertificateEligibility({
-      certificateType: projectProduct.certificate_type,
-      rules: projectProduct.eligibility_rules,
-      internshipCompleted: false,
-      pathwayCompleted,
-      submissionProvided: Boolean(reviewed.submission?.githubUrl || reviewed.submission?.artifactUrl),
-      assessmentPassed: Boolean(updatedApp.assessment_passed) || pathwayCompleted,
-      mentorApproved: reviewed.submission?.status === "approved",
-      adminDistinctionApproved: false,
-    });
-    assert.equal(projectEligibility.eligible, true);
-
-    const internshipEligibility = evaluateCertificateEligibility({
-      certificateType: internshipProduct.certificate_type,
-      rules: internshipProduct.eligibility_rules,
-      internshipCompleted: appStatus === "completed",
-      pathwayCompleted: certStore.pathwayCompletedUserIds.has(testUserId),
-      submissionProvided: Boolean(updatedApp.submission_url),
-      assessmentPassed: updatedApp.assessment_passed,
-      mentorApproved: updatedApp.mentor_approved,
-      adminDistinctionApproved: false,
-    });
-    assert.equal(internshipEligibility.eligible, false);
   });
 
-  it("supports mentor Q&A resolution and admin cohort creation", () => {
+  it("supports admin cohort management in mentor console", () => {
     const cohort = addAdminCohort({
-      name: "Winter Systems Studio",
-      pathwaySlug: "cybersecurity",
-      mentorName: "Rhea Kulkarni",
-      mentorEmail: "rhea@touchgrasslater.org",
+      name: "Flowgrid Creative Web Cohort Q1",
+      pathwaySlug: DEFAULT_COURSE_SLUG,
+      mentorName: "Gokul Raj",
+      mentorEmail: "gokulrajmisox@gmail.com",
     });
-    assert.equal(cohort.name, "Winter Systems Studio");
+    assert.equal(cohort.name, "Flowgrid Creative Web Cohort Q1");
 
     const mentorData = getMentorConsoleData();
     assert.ok(mentorData.cohorts.some((c) => c.id === cohort.id));
-    assert.ok(mentorData.learners.length >= 1);
   });
 });

@@ -1,200 +1,184 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateCoursePricePaise } from "../../lib/courses/pricing";
+import { DEFAULT_COURSE_ID, DEFAULT_COURSE_SLUG } from "../../lib/courses/catalog";
 import {
+  completeLessonPracticalExercise,
   getCourseDetailForActor,
   listCoursesCatalog,
   resetCoursesStoreForTest,
-  updateCourseAdminConfig,
+  saveLessonVideoProgress,
+  submitLessonQuiz,
+  syncInternCourseAssignments,
   updateCourseLessonProgress,
 } from "../../lib/courses/store";
+import { GET as courseDetailGet } from "../../app/api/courses/[slug]/route";
 import {
-  createCourseEnrollmentOrder,
-  processAdminRefund,
-  processRazorpayWebhookEvent,
-  recordFailedOrCancelledPayment,
-  resetMemoryStoreForTest,
-  verifyAndCaptureCheckoutPayment,
-  type SandboxUser,
-} from "../../lib/certifications/store";
-import { DEMO_STUDENT_ID } from "../../lib/firebase/server";
-import { computeWebhookSignatureForTest } from "../../lib/payments/razorpay";
+  createInternAccount,
+  resetInternDirectoryForTest,
+} from "../../lib/auth/intern-store";
+import {
+  createSignedSessionToken,
+  FIREBASE_SESSION_COOKIE_NAME,
+} from "../../lib/firebase/server";
 
-const studentUser: SandboxUser = {
-  id: DEMO_STUDENT_ID,
-  email: "aarav.sharma@example.edu",
-  name: "Aarav Sharma",
-  role: "student",
-  isSandbox: true,
-};
-
-test("course pricing validation enforces ₹499–₹1,999 INR in integer paise", () => {
-  assert.equal(validateCoursePricePaise(49900).valid, true);
-  assert.equal(validateCoursePricePaise(129900).valid, true);
-  assert.equal(validateCoursePricePaise(199900).valid, true);
-  assert.equal(validateCoursePricePaise(49899).valid, false);
-  assert.equal(validateCoursePricePaise(200000).valid, false);
-  assert.equal(validateCoursePricePaise(999.5).valid, false);
-  assert.equal(validateCoursePricePaise(0).valid, false);
+test("Flowgrid internal curriculum enforces non-negative integer pricing (default 0)", () => {
+  assert.equal(validateCoursePricePaise(0).valid, true);
+  assert.equal(validateCoursePricePaise(-100).valid, false);
+  assert.equal(validateCoursePricePaise(99.5).valid, false);
 });
 
-test("locked preview strips study notes, YouTube IDs, and project briefs for non-enrolled users", async () => {
-  resetMemoryStoreForTest();
+test("unassigned users see locked preview stripping protected materials and get HTTP 403 from /api/courses/[slug]", async () => {
   resetCoursesStoreForTest();
+  resetInternDirectoryForTest({ disableDisk: true });
 
   const anonDetail = await getCourseDetailForActor({
-    slug: "web-architecture-systems",
+    slug: DEFAULT_COURSE_SLUG,
     userId: null,
   });
   assert.ok(anonDetail);
   assert.equal(anonDetail.locked, true);
   assert.equal(anonDetail.enrolled, false);
-  assert.ok(anonDetail.syllabusModules.length >= 3);
+  assert.equal(anonDetail.syllabusModules.length, 8);
 
-  // Ensure paid fields are not present in locked serialized payload
   const serialized = JSON.stringify(anonDetail);
-  assert.equal(serialized.includes("hQAHSlTtcmY"), false);
+  assert.equal(serialized.includes("9TUzpQujYHA"), false);
   assert.equal(serialized.includes("noteSections"), false);
-  assert.equal(serialized.includes("Design and ship an interactive full-stack workspace"), false);
 
-  // Blocked progress writes before enrollment
+  // Progress mutation blocked before admin assigns course
   const blockedProgress = await updateCourseLessonProgress({
-    userId: studentUser.id,
-    courseSlug: "web-architecture-systems",
-    lessonId: "les-web-1-note",
+    userId: "intern-not-assigned",
+    courseSlug: DEFAULT_COURSE_SLUG,
+    lessonId: "les-cw-1-1",
     status: "completed",
   });
   assert.equal(blockedProgress.statusCode, 403);
   assert.match(blockedProgress.error ?? "", /enrollment required/i);
+
+  // HTTP API route returns 401 when unauthenticated and 403 when unassigned
+  const unauthRes = await courseDetailGet(
+    new Request(`http://localhost:3000/api/courses/${DEFAULT_COURSE_SLUG}`),
+    { params: Promise.resolve({ slug: DEFAULT_COURSE_SLUG }) },
+  );
+  assert.equal(unauthRes.status, 401);
+
+  const unassignedIntern = await createInternAccount({
+    name: "Unassigned Intern",
+    email: "unassigned@flowgrid.internal",
+    password: "InternPassword#2026",
+    assignedCourseIds: [],
+  });
+  assert.ok(unassignedIntern.intern);
+
+  const unassignedCookie = createSignedSessionToken({
+    uid: unassignedIntern.intern.id,
+    email: unassignedIntern.intern.email,
+    displayName: unassignedIntern.intern.name,
+    avatarUrl: null,
+    emailVerified: true,
+    authProvider: "password",
+    role: "student",
+  });
+  const forbiddenRes = await courseDetailGet(
+    new Request(`http://localhost:3000/api/courses/${DEFAULT_COURSE_SLUG}`, {
+      headers: { cookie: `${FIREBASE_SESSION_COOKIE_NAME}=${unassignedCookie}` },
+    }),
+    { params: Promise.resolve({ slug: DEFAULT_COURSE_SLUG }) },
+  );
+  assert.equal(forbiddenRes.status, 403);
 });
 
-test("Razorpay course checkout: rejects invalid signatures, unlocks notes/videos after verification, supports failure retry & refund revocation", async () => {
-  resetMemoryStoreForTest();
+test("admin assignment unlocks curriculum, enforces activity gating before lesson completion, and tracks video timestamps", async () => {
   resetCoursesStoreForTest();
 
-  // Admin adjusts price cleanly within bounds
-  const updated = await updateCourseAdminConfig({
-    courseId: "course-web-architecture",
-    pricePaise: 139900,
-    isPublished: true,
+  const internId = "intern-assigned-gating";
+  await syncInternCourseAssignments({
+    userId: internId,
+    assignedCourseIds: [DEFAULT_COURSE_ID],
+    isActive: true,
   });
-  assert.equal(updated.course?.pricePaise, 139900);
-
-  // 1. Initiate order (server computes amount from DB/catalog)
-  const orderRes = await createCourseEnrollmentOrder({
-    user: studentUser,
-    courseId: "course-web-architecture",
-  });
-  assert.ok(orderRes.order);
-  assert.equal(orderRes.order.amount_paise, 139900);
-  assert.equal(orderRes.order.order_kind, "programme_enrollment");
-
-  // 2. Simulate failure and retry cleanly
-  const failRes = await recordFailedOrCancelledPayment({
-    user: studentUser,
-    razorpayOrderId: orderRes.order.razorpay_order_id,
-    status: "failed",
-    reason: "Test bank timeout",
-  });
-  assert.equal(failRes.order?.order_status, "failed");
-
-  const stillLocked = await getCourseDetailForActor({
-    slug: "web-architecture-systems",
-    userId: studentUser.id,
-  });
-  assert.equal(stillLocked?.locked, true);
-
-  // 3. Create fresh order & test invalid signature rejection
-  const retryOrderRes = await createCourseEnrollmentOrder({
-    user: studentUser,
-    courseId: "course-web-architecture",
-  });
-  assert.ok(retryOrderRes.order);
-
-  const badVerify = await verifyAndCaptureCheckoutPayment({
-    user: studentUser,
-    razorpayOrderId: retryOrderRes.order.razorpay_order_id,
-    razorpayPaymentId: "pay_bad_sig_01",
-    razorpaySignature: "invalid_signature",
-    simulateTestCheckout: true,
-  });
-  assert.equal(badVerify.status, 400);
-
-  // 4. Valid signature verification activates enrollment & unlocks course materials
-  const okVerify = await verifyAndCaptureCheckoutPayment({
-    user: studentUser,
-    razorpayOrderId: retryOrderRes.order.razorpay_order_id,
-    razorpayPaymentId: "pay_ok_course_01",
-    razorpaySignature: `sim_sig_${retryOrderRes.order.razorpay_order_id}`,
-    simulateTestCheckout: true,
-  });
-  assert.ok(okVerify.payment);
-  assert.equal(okVerify.enrollment?.status, "active");
 
   const unlocked = await getCourseDetailForActor({
-    slug: "web-architecture-systems",
-    userId: studentUser.id,
+    slug: DEFAULT_COURSE_SLUG,
+    userId: internId,
   });
-  assert.ok(unlocked);
-  assert.equal(unlocked.locked, false);
+  assert.ok(unlocked && !unlocked.locked);
   assert.equal(unlocked.enrolled, true);
-  if (!unlocked.locked) {
-    const serialized = JSON.stringify(unlocked);
-    assert.equal(serialized.includes("hQAHSlTtcmY"), true);
-    assert.equal(serialized.includes("noteSections"), true);
-  }
+  assert.equal(JSON.stringify(unlocked).includes("9TUzpQujYHA"), true);
 
-  // 5. Enrolled student can save lesson progress
-  const progRes = await updateCourseLessonProgress({
-    userId: studentUser.id,
-    courseSlug: "web-architecture-systems",
-    lessonId: "les-web-1-note",
+  // Cannot mark lesson complete before practical exercise + quiz pass
+  const blockedWithoutExercise = await updateCourseLessonProgress({
+    userId: internId,
+    courseSlug: DEFAULT_COURSE_SLUG,
+    lessonId: "les-cw-1-1",
     status: "completed",
   });
-  assert.equal(progRes.summary?.completedLessonCount, 1);
+  assert.equal(blockedWithoutExercise.statusCode, 400);
+  assert.match(blockedWithoutExercise.error ?? "", /practical exercise/i);
 
-  // 6. Admin refund revokes course enrollment cleanly
-  const refundRes = await processAdminRefund({
-    paymentId: okVerify.payment.id,
-    reason: "Requested course refund within test",
+  // Complete exercise, then still blocked until quiz or knowledge check passes
+  await completeLessonPracticalExercise({
+    userId: internId,
+    courseSlug: DEFAULT_COURSE_SLUG,
+    lessonId: "les-cw-1-1",
+    completed: true,
   });
-  assert.equal(refundRes.payment?.payment_status, "refunded");
+
+  const blockedWithoutQuiz = await updateCourseLessonProgress({
+    userId: internId,
+    courseSlug: DEFAULT_COURSE_SLUG,
+    lessonId: "les-cw-1-1",
+    status: "completed",
+  });
+  assert.equal(blockedWithoutQuiz.statusCode, 400);
+  assert.match(blockedWithoutQuiz.error ?? "", /lesson quiz or knowledge check/i);
+
+  // Pass lesson quiz -> lesson completion succeeds
+  const quizRes = await submitLessonQuiz({
+    userId: internId,
+    courseSlug: DEFAULT_COURSE_SLUG,
+    lessonId: "les-cw-1-1",
+    answers: { "q-cw-1-1a": 1, "q-cw-1-1b": 1 },
+  });
+  assert.equal(quizRes.attempt?.passed, true);
+
+  const completed = await updateCourseLessonProgress({
+    userId: internId,
+    courseSlug: DEFAULT_COURSE_SLUG,
+    lessonId: "les-cw-1-1",
+    status: "completed",
+  });
+  assert.equal(completed.summary?.completedLessonCount, 1);
+
+  // Save & inspect video watch timestamp resume
+  const vidRes = await saveLessonVideoProgress({
+    userId: internId,
+    courseSlug: DEFAULT_COURSE_SLUG,
+    lessonId: "les-cw-1-1",
+    seconds: 342,
+  });
+  assert.equal(vidRes.videoProgressSeconds?.["les-cw-1-1"], 342);
+
+  // Revoking assignment re-locks access
+  await syncInternCourseAssignments({
+    userId: internId,
+    assignedCourseIds: [],
+    isActive: true,
+  });
 
   const revokedDetail = await getCourseDetailForActor({
-    slug: "web-architecture-systems",
-    userId: studentUser.id,
+    slug: DEFAULT_COURSE_SLUG,
+    userId: internId,
   });
   assert.equal(revokedDetail?.locked, true);
 
-  // 7. Webhook payment.captured re-activates enrollment idempotently on paid retry
-  const whOrderRes = await createCourseEnrollmentOrder({
-    user: studentUser,
-    courseId: "course-web-architecture",
+  // Re-assign restores active access in catalog
+  await syncInternCourseAssignments({
+    userId: internId,
+    assignedCourseIds: [DEFAULT_COURSE_ID],
+    isActive: true,
   });
-  assert.ok(whOrderRes.order);
-  const webhookSecret = "whsec_course_test";
-  const whBody = JSON.stringify({
-    event: "payment.captured",
-    payload: {
-      payment: {
-        entity: {
-          id: "pay_wh_course_99",
-          order_id: whOrderRes.order.razorpay_order_id,
-          method: "upi",
-        },
-      },
-    },
-  });
-  const whSig = computeWebhookSignatureForTest(whBody, webhookSecret);
-  const whResult = await processRazorpayWebhookEvent({
-    rawBody: whBody,
-    signature: whSig,
-    eventIdHeader: "evt_course_99",
-    webhookSecretOverride: webhookSecret,
-  });
-  assert.equal(whResult.processingStatus, "processed");
-
-  const catalog = await listCoursesCatalog(studentUser.id);
-  const enrolledCourse = catalog.find((c) => c.slug === "web-architecture-systems");
-  assert.equal(enrolledCourse?.enrolled, true);
+  const catalog = await listCoursesCatalog(internId);
+  const courseCard = catalog.find((c) => c.slug === DEFAULT_COURSE_SLUG);
+  assert.equal(courseCard?.enrolled, true);
 });

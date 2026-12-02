@@ -1,9 +1,8 @@
-import { createHmac, createVerify, timingSafeEqual } from "node:crypto";
+import { createHmac, createVerify, randomBytes, timingSafeEqual } from "node:crypto";
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { getStorage, type Storage } from "firebase-admin/storage";
-import { cookies, headers } from "next/headers";
 import { isPrivilegedStaffEmail } from "@/lib/auth/access";
 import { firebaseConfig, isFirebaseAuthConfigured } from "./config";
 
@@ -19,6 +18,8 @@ export type VerifiedFirebaseActor = {
   emailVerified: boolean;
   authProvider: string;
   role: "student" | "admin";
+  mustChangePassword?: boolean;
+  status?: "active" | "inactive";
 };
 
 function parseServiceAccountCredentials():
@@ -169,7 +170,7 @@ function getTokenVerifierAuth(): Auth | null {
     return null;
   }
   if (cachedTokenVerifierAuth) return cachedTokenVerifierAuth;
-  const existing = getApps().find((a) => a.name === "tgl-token-verifier");
+  const existing = getApps().find((a) => a.name === "flowgrid-token-verifier");
   cachedTokenVerifierApp =
     existing ??
     initializeApp(
@@ -177,7 +178,7 @@ function getTokenVerifierAuth(): Auth | null {
         projectId: firebaseConfig.projectId,
         storageBucket: firebaseConfig.storageBucket,
       },
-      "tgl-token-verifier",
+      "flowgrid-token-verifier",
     );
   cachedTokenVerifierAuth = getAuth(cachedTokenVerifierApp);
   return cachedTokenVerifierAuth;
@@ -269,12 +270,17 @@ export async function verifyFirebaseIdToken(
   }
 }
 
+const globalSessionSecret = globalThis as unknown as {
+  __fgEphemeralSessionSecret?: string;
+};
+
 function getSessionSecret(): string {
-  return (
-    process.env.FIREBASE_SESSION_SECRET?.trim() ||
-    process.env.RAZORPAY_KEY_SECRET?.trim() ||
-    `${firebaseConfig.projectId}:${firebaseConfig.appId}:session`
-  );
+  const fromEnv = process.env.FIREBASE_SESSION_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  if (!globalSessionSecret.__fgEphemeralSessionSecret) {
+    globalSessionSecret.__fgEphemeralSessionSecret = randomBytes(32).toString("hex");
+  }
+  return globalSessionSecret.__fgEphemeralSessionSecret;
 }
 
 export function createSignedSessionToken(
@@ -315,11 +321,13 @@ export function verifySignedSessionToken(token: string): VerifiedFirebaseActor |
     displayName: (decoded.displayName ?? "").trim(),
     avatarUrl: decoded.avatarUrl ?? null,
     emailVerified: Boolean(decoded.emailVerified),
-    authProvider: decoded.authProvider || "firebase",
+    authProvider: decoded.authProvider || "password",
     role:
       decoded.emailVerified && isPrivilegedStaffEmail(decoded.email)
         ? "admin"
         : "student",
+    mustChangePassword: Boolean(decoded.mustChangePassword),
+    status: decoded.status === "inactive" ? "inactive" : "active",
   };
 }
 
@@ -360,6 +368,7 @@ export async function getAuthenticatedFirebaseActor(
         FIREBASE_SESSION_COOKIE_NAME,
       );
     } else {
+      const { cookies, headers } = await import("next/headers");
       const hdrs = await headers();
       authHeader = hdrs.get("authorization");
       const cookieStore = await cookies();

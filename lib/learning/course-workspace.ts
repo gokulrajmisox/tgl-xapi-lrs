@@ -1,9 +1,6 @@
 import {
-  getCertificateClaimedAt,
   listInternships,
-  listIssuances,
   listStudentApplications,
-  type CertificateIssuanceRecord,
   type InternshipApplicationRecord,
   type InternshipRecord,
   type SandboxUser,
@@ -26,11 +23,9 @@ export type ProgrammeWorkspacePayload = {
   detail: CourseDetailResponse;
   internshipTrack: InternshipRecord | null;
   internshipApplication: InternshipApplicationRecord | null;
-  issuedCertificate: CertificateIssuanceRecord | null;
   progression: UnifiedProgrammeProgression | null;
   enrolledAt: string | null;
   completedOn: string | null;
-  claimedAt: string | null;
   projectSubmissions: ProjectSubmissionRecord[];
 };
 
@@ -47,10 +42,9 @@ export async function buildProgrammeWorkspacePayload(params: {
 
   if (!detail) return null;
 
-  const [internships, applications, issuances, enrollments, snapshot] = await Promise.all([
+  const [internships, applications, enrollments, snapshot] = await Promise.all([
     listInternships(),
     userId ? listStudentApplications(userId) : Promise.resolve([]),
-    userId ? listIssuances(userId) : Promise.resolve([]),
     userId ? listUserCourseEnrollments(userId) : Promise.resolve([]),
     userId ? getLearnerSnapshotAsync(userId) : Promise.resolve(null),
   ]);
@@ -59,20 +53,6 @@ export async function buildProgrammeWorkspacePayload(params: {
     internships.find((i) => i.slug === detail.course.linkedInternshipSlug) ?? null;
   const internshipApplication = internshipTrack
     ? applications.find((a) => a.internship_id === internshipTrack.id) ?? null
-    : null;
-  const issuedCertificate = internshipApplication
-    ? issuances.find(
-        (i) =>
-          i.internship_application_id === internshipApplication.id &&
-          i.issuance_status !== "revoked",
-      ) ??
-      issuances.find(
-        (i) =>
-          i.issuance_status !== "revoked" &&
-          internshipTrack &&
-          i.achievement_title === internshipTrack.title,
-      ) ??
-      null
     : null;
 
   const matchingEnrollment =
@@ -85,10 +65,6 @@ export async function buildProgrammeWorkspacePayload(params: {
         (s) => s.projectSlug === detail.course.projectSlug,
       )
     : [];
-
-  const claimedAt = issuedCertificate
-    ? getCertificateClaimedAt(issuedCertificate.certificate_id, issuedCertificate)
-    : null;
 
   let progression: UnifiedProgrammeProgression | null = null;
   if (!detail.locked) {
@@ -111,8 +87,6 @@ export async function buildProgrammeWorkspacePayload(params: {
         internshipApplication?.status === "completed" &&
           internshipApplication?.mentor_approved,
       ),
-      certificateStatus: issuedCertificate?.issuance_status ?? "none",
-      certificateClaimed: Boolean(claimedAt),
     });
   }
 
@@ -120,15 +94,9 @@ export async function buildProgrammeWorkspacePayload(params: {
     detail,
     internshipTrack,
     internshipApplication,
-    issuedCertificate,
     progression,
-    enrolledAt: matchingEnrollment?.enrolledAt ?? issuedCertificate?.joined_at ?? null,
-    completedOn:
-      internshipApplication?.completed_at ??
-      issuedCertificate?.completed_at ??
-      issuedCertificate?.issued_at ??
-      null,
-    claimedAt,
+    enrolledAt: matchingEnrollment?.enrolledAt ?? null,
+    completedOn: internshipApplication?.completed_at ?? null,
     projectSubmissions,
   };
 }

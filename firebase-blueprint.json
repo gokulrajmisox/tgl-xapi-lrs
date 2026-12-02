@@ -41,7 +41,7 @@
     },
     "Course": {
       "title": "Course",
-      "description": "Bundled TGL programme record with single INR fee, syllabus modules, linked project, and internship metadata.",
+      "description": "Flowgrid Learning single curriculum record with studio modules, exercises, quizzes, and capstone project metadata.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -104,13 +104,17 @@
     },
     "Submission": {
       "title": "Submission",
-      "description": "Student project, assignment, or internship deliverable awaiting mentor/admin review.",
+      "description": "Intern flagship project deliverable awaiting administrator review.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "projectSlug": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-z0-9_\\-]+$" },
+        "customProjectTitle": { "type": "string", "maxLength": 160 },
         "githubUrl": { "type": "string", "minLength": 8, "maxLength": 512 },
+        "deploymentUrl": { "type": "string", "maxLength": 512 },
+        "technologiesUsed": { "type": "array", "items": { "type": "string" } },
+        "presentationVideoUrl": { "type": "string", "maxLength": 512 },
         "summary": { "type": "string", "minLength": 10, "maxLength": 4000 },
         "reflection": { "type": "string", "maxLength": 4000 },
         "status": { "type": "string", "enum": ["in_progress", "submitted", "under_review", "approved", "revision_required"] },
@@ -119,6 +123,20 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "projectSlug", "githubUrl", "summary", "status", "submittedAt", "updatedAt"]
+    },
+    "InternAccount": {
+      "title": "InternAccount",
+      "description": "Private Flowgrid intern account metadata synced from admin directory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "assignedCourseIds": { "type": "array", "items": { "type": "string" } },
+        "cohort": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "name", "email", "status"]
     },
     "Review": {
       "title": "Review",
@@ -228,6 +246,10 @@
     "/courses/{courseId}/modules/{moduleId}/lessons/{lessonId}": {
       "schema": { "$ref": "#/entities/Course" },
       "description": "Course lessons and interactive materials subcollection."
+    },
+    "/intern_accounts/{internId}": {
+      "schema": { "$ref": "#/entities/InternAccount" },
+      "description": "Admin-provisioned Flowgrid intern accounts."
     },
     "/internships/{internshipId}": {
       "schema": { "$ref": "#/entities/Internship" },

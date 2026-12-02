@@ -42,9 +42,12 @@ export async function GET(request: Request) {
     listInternships(),
     resolveCurrentActor({ request }),
   ]);
+  if (!actor.user) {
+    return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  }
   const [applications, courses] = await Promise.all([
-    actor.user ? listStudentApplications(actor.user.id) : Promise.resolve([]),
-    listCoursesCatalog(actor.user?.id ?? null),
+    listStudentApplications(actor.user.id),
+    listCoursesCatalog(actor.user.id),
   ]);
 
   const eligibilityByInternshipId: Record<string, ReturnType<typeof evaluateInternshipEligibility>> = {};

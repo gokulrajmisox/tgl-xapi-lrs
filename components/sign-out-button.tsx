@@ -11,7 +11,7 @@ export function SignOutButton() {
     setBusy(true);
     try {
       await logoutStudent();
-      router.replace("/");
+      router.replace("/auth/login");
       router.refresh();
     } finally {
       setBusy(false);

@@ -174,7 +174,7 @@ export function AnimatedLearningMetrics({
         <ProgressRing percent={lessonsPct} />
       </div>
 
-      {/* 3. Projects Approved */}
+      {/* 3. Final Project Status */}
       <div className="tgl-glass flex flex-col justify-between rounded-2xl p-3.5 sm:p-4">
         <p className="flex items-center gap-1.5 text-[11px] font-medium leading-tight text-muted-foreground">
           <FolderGit2 size={12} className="shrink-0 text-accent" aria-hidden="true" />
@@ -184,8 +184,7 @@ export function AnimatedLearningMetrics({
           <AnimatedCounter value={metrics.projectsApprovedCount} />
         </p>
         <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-          {metrics.certificatesIssuedCount} certificate
-          {metrics.certificatesIssuedCount === 1 ? "" : "s"} issued
+          {metrics.coursesCompletedCount > 0 ? "Academy completed" : "Capstone review gate"}
         </p>
       </div>
 

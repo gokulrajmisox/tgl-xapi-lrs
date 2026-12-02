@@ -88,7 +88,7 @@ service cloud.firestore {
         && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 128 && data.slug.matches('^[a-z0-9_\\-]+$')
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
         && data.subtitle is string && data.subtitle.size() >= 3 && data.subtitle.size() <= 600
-        && data.pricePaise is int && data.pricePaise >= 49900 && data.pricePaise <= 199900
+        && data.pricePaise is int && data.pricePaise >= 0 && data.pricePaise <= 199900
         && data.currency == 'INR'
         && data.isPublished is bool
         && data.updatedAt is timestamp;
@@ -121,14 +121,17 @@ service cloud.firestore {
     function isValidSubmission(data) {
       return data.keys().hasAll(['id', 'userId', 'projectSlug', 'githubUrl', 'summary', 'status', 'submittedAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'id', 'userId', 'learnerName', 'projectSlug', 'pathwaySlug', 'cohortName',
-          'githubUrl', 'deploymentUrl', 'supportingEvidence', 'supportingFiles',
-          'summary', 'reflection', 'status', 'mentorName', 'mentorFeedback',
+          'id', 'userId', 'learnerName', 'learnerEmail', 'projectSlug', 'projectTitle', 'customProjectTitle',
+          'pathwaySlug', 'cohortName', 'githubUrl', 'deploymentUrl', 'technologiesUsed', 'presentationVideoUrl',
+          'supportingEvidence', 'supportingFiles', 'summary', 'reflection', 'status', 'mentorName', 'mentorFeedback',
           'submittedAt', 'reviewedAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidId(data.userId)
         && data.projectSlug is string && data.projectSlug.size() >= 2 && data.projectSlug.size() <= 128 && data.projectSlug.matches('^[a-z0-9_\\-]+$')
+        && (!('customProjectTitle' in data) || data.customProjectTitle == null || (data.customProjectTitle is string && data.customProjectTitle.size() <= 160))
+        && (!('technologiesUsed' in data) || (data.technologiesUsed is list && data.technologiesUsed.size() <= 20))
+        && (!('presentationVideoUrl' in data) || data.presentationVideoUrl == null || (data.presentationVideoUrl is string && data.presentationVideoUrl.size() <= 512))
         && data.githubUrl is string && data.githubUrl.size() >= 8 && data.githubUrl.size() <= 512
         && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 4000
         && (!('reflection' in data) || (data.reflection is string && data.reflection.size() <= 4000))
@@ -149,18 +152,6 @@ service cloud.firestore {
         && data.decision is string && data.decision in ['approved', 'revision_required']
         && data.feedback is string && data.feedback.size() >= 5 && data.feedback.size() <= 2000
         && data.createdAt is timestamp;
-    }
-
-    function isValidCertificate(data) {
-      return data.keys().hasAll(['certificateId', 'userId', 'recipientName', 'achievementTitle', 'issuanceStatus', 'issuedAt', 'updatedAt'])
-        && isValidId(data.certificateId)
-        && isValidId(data.userId)
-        && data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 120
-        && data.achievementTitle is string && data.achievementTitle.size() >= 2 && data.achievementTitle.size() <= 200
-        && data.issuanceStatus is string && data.issuanceStatus in ['issued', 'revoked']
-        && data.issuedAt is timestamp
-        && (!('claimedAt' in data) || data.claimedAt == null || data.claimedAt is timestamp)
-        && data.updatedAt is timestamp;
     }
 
     function isValidNotification(data) {
@@ -232,6 +223,13 @@ service cloud.firestore {
           );
         allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
       }
+    }
+
+    // 2b. Private intern directory (managed strictly by server Admin SDK / verified admins)
+    match /intern_accounts/{internId} {
+      allow get: if isValidId(internId) && (isOwner(internId) || isAdmin());
+      allow list: if isVerifiedStaffEmail();
+      allow write: if false;
     }
 
     // 3. Courses, modules, lessons, assignments
@@ -336,7 +334,8 @@ service cloud.firestore {
             && incoming().status == 'submitted'
             && (!('mentorFeedback' in incoming()) || incoming().mentorFeedback == existing().mentorFeedback)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'githubUrl', 'deploymentUrl', 'supportingEvidence', 'supportingFiles',
+              'customProjectTitle', 'githubUrl', 'deploymentUrl', 'technologiesUsed',
+              'presentationVideoUrl', 'supportingEvidence', 'supportingFiles',
               'summary', 'reflection', 'status', 'updatedAt'
             ])
           )
@@ -355,24 +354,9 @@ service cloud.firestore {
       allow update, delete: if isAdmin() && isValidId(reviewId);
     }
 
-    // 7. Certificates (server-issued; single-doc public verification get, strict owner claim update)
+    // 7. Legacy certificate records disabled in Flowgrid Learning
     match /certificates/{certificateId} {
-      allow get: if isValidId(certificateId);
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isVerifiedStaffEmail());
-      allow create, delete: if false;
-      allow update: if isVerifiedUser()
-        && isValidId(certificateId)
-        && isValidCertificate(incoming())
-        && (
-          isAdmin() || (
-            isOwner(existing().userId)
-            && existing().issuanceStatus == 'issued'
-            && (!('claimedAt' in existing()) || existing().claimedAt == null)
-            && incoming().claimedAt == request.time
-            && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['claimedAt', 'updatedAt'])
-          )
-        );
+      allow read, write: if false;
     }
 
     // 8. Notifications
@@ -399,17 +383,13 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(notificationId);
     }
 
-    // 9. Payments & Orders (strictly server/admin SDK writes; owner/admin reads only)
+    // 9. Legacy payment collections disabled in private intern LMS
     match /payments/{paymentId} {
-      allow get: if isValidId(paymentId) && (isOwner(existing().userId) || isAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isVerifiedStaffEmail());
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /payment_orders/{orderId} {
-      allow get: if isValidId(orderId) && (isOwner(existing().userId) || isAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isVerifiedStaffEmail());
-      allow write: if false;
+      allow read, write: if false;
     }
 
     // 10. Admin-only audit logs & settings

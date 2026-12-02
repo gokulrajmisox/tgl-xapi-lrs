@@ -3,31 +3,30 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  Award,
   CheckCircle2,
-  Download,
+  ExternalLink,
   FolderGit2,
   Lock,
   Sparkles,
   Trophy,
 } from "lucide-react";
 import type { AchievementMilestone, LearningUniverseMetrics } from "@/lib/learning/skills-universe";
-import type { CertificateIssuanceRecord } from "@/lib/certifications/store";
-import type { ProjectSubmissionRecord } from "@/lib/learning-workspace-store";
+import {
+  formatProjectStatusLabel,
+  type ProjectSubmissionRecord,
+} from "@/lib/learning-workspace-types";
 
 export function AchievementsPanel({
   achievements,
   metrics,
-  issuances,
   submissions,
 }: {
   achievements: AchievementMilestone[];
   metrics: LearningUniverseMetrics;
-  issuances: CertificateIssuanceRecord[];
   submissions: ProjectSubmissionRecord[];
 }) {
-  const activeCertificates = issuances.filter((i) => i.issuance_status === "issued");
   const approvedProjects = submissions.filter((s) => s.status === "approved");
+  const activeProjects = submissions.slice(0, 4);
 
   return (
     <div className="space-y-6">
@@ -40,7 +39,7 @@ export function AchievementsPanel({
               Verified Learning Milestones
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Earned strictly from verified lesson completions, quizzes, mentor-approved capstones, and issued credentials.
+              Unlocked automatically from completed modules, interactive exercises, quizzes, and approved capstone projects.
             </p>
           </div>
           <span className="font-mono text-xs font-semibold tabular-nums text-accent">
@@ -103,91 +102,79 @@ export function AchievementsPanel({
         </div>
       </section>
 
-      {/* Certificates & Approved Projects */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="tgl-glass rounded-3xl p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
-              <Award size={16} className="text-accent" aria-hidden="true" />
-              Official Certificates ({activeCertificates.length})
-            </h3>
-            <Link href="/certificates" className="text-xs font-medium text-accent hover:underline">
-              Verify portal
-            </Link>
-          </div>
-          <div className="mt-4 space-y-2.5 text-xs">
-            {activeCertificates.map((cert) => (
-              <div
-                key={cert.id}
-                className="tgl-subsurface flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="font-mono text-[11px] text-accent">{cert.certificate_id}</p>
-                  <p className="mt-0.5 truncate font-semibold text-foreground">
-                    {cert.achievement_title}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <a
-                    href={`/api/certificates/${encodeURIComponent(cert.certificate_id)}/pdf`}
-                    download={`${cert.certificate_id}.pdf`}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[11px] font-medium text-accent-foreground hover:opacity-90"
-                  >
-                    <Download size={12} aria-hidden="true" />
-                    PDF
-                  </a>
-                  <Link
-                    href={`/verify/certificate/${encodeURIComponent(cert.certificate_id)}`}
-                    className="inline-flex min-h-9 items-center rounded-full border border-border bg-card px-3 py-1.5 text-[11px] font-medium text-foreground"
-                  >
-                    Verify
-                  </Link>
-                </div>
+      {/* Final Project Showcase & Review History */}
+      <section className="tgl-glass rounded-3xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+            <FolderGit2 size={16} className="text-accent" aria-hidden="true" />
+            Final Interactive Website Showcase ({approvedProjects.length} approved)
+          </h3>
+          <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
+            <Sparkles size={12} className="text-accent" aria-hidden="true" />
+            {metrics.learningHoursCompleted}h verified study
+          </span>
+        </div>
+        <div className="mt-4 grid gap-3 md:grid-cols-2 text-xs">
+          {activeProjects.map((sub) => (
+            <div key={sub.id} className="tgl-subsurface rounded-2xl p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold text-foreground">
+                  {sub.customProjectTitle || sub.projectTitle}
+                </p>
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                    sub.status === "approved"
+                      ? "text-emerald-700 dark:text-emerald-300"
+                      : sub.status === "revision_required"
+                        ? "text-amber-700 dark:text-amber-300"
+                        : "text-accent"
+                  }`}
+                >
+                  {sub.status === "approved" && <CheckCircle2 size={12} aria-hidden="true" />}
+                  {formatProjectStatusLabel(sub.status)}
+                </span>
               </div>
-            ))}
-            {activeCertificates.length === 0 && (
-              <p className="text-muted-foreground">
-                No certificates issued yet. Complete all programme modules, capstone review, and internship sprints to unlock your ₹0 included certificate.
-              </p>
-            )}
-          </div>
-        </section>
-
-        <section className="tgl-glass rounded-3xl p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
-              <FolderGit2 size={16} className="text-accent" aria-hidden="true" />
-              Approved Capstone Portfolio ({approvedProjects.length})
-            </h3>
-            <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
-              <Sparkles size={12} className="text-accent" aria-hidden="true" />
-              {metrics.learningHoursCompleted}h verified
-            </span>
-          </div>
-          <div className="mt-4 space-y-2.5 text-xs">
-            {approvedProjects.map((sub) => (
-              <div key={sub.id} className="tgl-subsurface rounded-2xl p-4 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-semibold text-foreground">{sub.projectTitle}</p>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 size={12} aria-hidden="true" /> Approved
-                  </span>
-                </div>
-                {sub.mentorFeedback && (
-                  <p className="text-[11px] text-muted-foreground">
-                    Mentor ({sub.mentorName}): {sub.mentorFeedback}
-                  </p>
+              {sub.technologiesUsed && sub.technologiesUsed.length > 0 && (
+                <p className="text-[11px] font-medium text-accent">
+                  {sub.technologiesUsed.join(" · ")}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-3 text-[11px]">
+                {sub.deploymentUrl && (
+                  <a
+                    href={sub.deploymentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-accent hover:underline"
+                  >
+                    Live Website <ExternalLink size={11} aria-hidden="true" />
+                  </a>
+                )}
+                {(sub.githubUrl || sub.artifactUrl) && (
+                  <a
+                    href={sub.githubUrl || sub.artifactUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
+                  >
+                    GitHub Repository <ExternalLink size={11} aria-hidden="true" />
+                  </a>
                 )}
               </div>
-            ))}
-            {approvedProjects.length === 0 && (
-              <p className="text-muted-foreground">
-                Submit your GitHub capstone build inside your programme workspace to earn mentor rubric approval.
-              </p>
-            )}
-          </div>
-        </section>
-      </div>
+              {sub.mentorFeedback && (
+                <p className="rounded-lg border border-border bg-card p-2.5 text-[11px] text-muted-foreground">
+                  Reviewer ({sub.mentorName}): {sub.mentorFeedback}
+                </p>
+              )}
+            </div>
+          ))}
+          {activeProjects.length === 0 && (
+            <p className="text-muted-foreground">
+              Complete your 8 learning modules and submit your flagship interactive website inside the course workspace for admin review.
+            </p>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

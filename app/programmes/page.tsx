@@ -1,5 +1,5 @@
-import CoursesCatalogPage, { metadata } from "@/app/courses/page";
+import { redirect } from "next/navigation";
 
-export { metadata };
-
-export default CoursesCatalogPage;
+export default function LegacyProgrammesPage() {
+  redirect("/courses");
+}

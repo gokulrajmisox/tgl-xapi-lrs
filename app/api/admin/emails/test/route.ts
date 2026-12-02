@@ -12,20 +12,14 @@ import {
 const TestEmailSchema = z.object({
   recipientEmail: z.string().trim().email(),
   templateKey: z.enum([
-    "purchase_initiated",
     "enrollment_confirmed",
-    "payment_success",
-    "payment_failed",
-    "payment_refunded",
-    "certificate_issued",
-    "certificate_ready",
+    "intern_invited",
     "internship_approved",
-    "internship_eligibility_confirmed",
+    "password_reset_notice",
   ]),
-  studentName: z.string().trim().min(1).max(120).default("Aarav Sharma"),
-  certificateName: z.string().trim().min(1).max(120).default("Internship Certificate"),
-  achievementTitle: z.string().trim().min(1).max(160).default("Full-Stack Product Engineering Internship"),
-  amountFormatted: z.string().trim().min(1).max(30).default("₹499"),
+  studentName: z.string().trim().min(1).max(120).default("Flowgrid Intern"),
+  achievementTitle: z.string().trim().min(1).max(160).default("Full-Stack Product Engineering"),
+  cohortName: z.string().trim().min(1).max(120).default("Flowgrid Engineering Cohort"),
   simulateFailure: z.boolean().optional(),
   previewOnly: z.boolean().optional(),
 });
@@ -51,28 +45,21 @@ export async function POST(request: Request) {
 
   const parsed = TestEmailSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: "Provide a valid recipient email and template selection." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Provide a valid recipient email and template selection." },
+      { status: 400 },
+    );
   }
 
   const d = parsed.data;
   const origin = new URL(request.url).origin;
   const variables = {
     studentName: d.studentName,
-    certificateName: d.certificateName,
     achievementTitle: d.achievementTitle,
-    amountFormatted: d.amountFormatted,
-    orderId: "order_test_990011",
-    paymentId: "pay_test_778899",
-    refundId: "rfnd_test_112233",
-    reason: "Test notification check",
-    certificateId: "TGL-CERT-2026-8419",
-    verificationUrl: `${origin}/verify/certificate/TGL-CERT-2026-8419`,
-    programmeName: d.certificateName,
-    enrollmentId: "enr_test_112233",
-    joinedOn: "14 NOV 2026",
-    completedOn: "14 NOV 2026",
+    cohortName: d.cohortName,
+    programmeName: d.achievementTitle,
+    joinedOn: new Date().toISOString().slice(0, 10),
     dashboardUrl: `${origin}/learn`,
-    downloadUrl: `${origin}/api/certificates/TGL-CERT-2026-8419/pdf`,
   };
 
   if (d.previewOnly) {

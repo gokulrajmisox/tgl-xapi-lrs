@@ -8,50 +8,40 @@ import Magnet from "@/components/react-bits/Magnet";
 import MenuOptionWheel from "@/components/react-bits/MenuOptionWheel";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { useFirebaseAuth } from "@/components/firebase-provider";
+import { SignOutButton } from "@/components/sign-out-button";
 
-const primaryLinks = [
-  { label: "Home", href: "/" },
-  { label: "Explore", href: "/programmes" },
-  { label: "My Learning", href: "/learn" },
-  { label: "Certificates", href: "/certificates" },
+const COURSE_HREF = "/courses/creative-web-development";
+
+const studentLinks = [
+  { label: "Dashboard", href: "/learn" },
+  { label: "Course", href: COURSE_HREF },
   { label: "Profile", href: "/profile" },
 ];
 
 const wheelDestinations = [
   {
-    label: "Home",
-    href: "/",
-    summary: "Overview of Touch Grass Later's unified online learning and guided internship programmes.",
-  },
-  {
-    label: "Explore",
-    href: "/programmes",
-    summary: "Single-fee internship-training programmes covering modules, projects, internship tasks, and included certificate.",
-  },
-  {
-    label: "My Learning",
+    label: "Dashboard",
     href: "/learn",
-    summary: "All enrolled programmes and internships in one Coursera-style workspace with step-by-step progression.",
+    summary:
+      "Your Flowgrid Learning workspace with Skill Constellation, Learning Roadmap, and Final Project tracker.",
   },
   {
-    label: "Certificates",
-    href: "/certificates",
-    summary: "Check your eligibility and download your included QR-verified certificate (₹0 extra).",
+    label: "Creative Web Course",
+    href: COURSE_HREF,
+    summary:
+      "8-module Creative Web Development studio track spanning AI coding, React, Spline 3D, Three.js, GSAP, Shaders, and Vercel.",
   },
   {
     label: "Profile",
     href: "/profile",
-    summary: "Manage your verified certificate display name, account details, and Light / Dark theme.",
-  },
-  {
-    label: "Mentor Portal",
-    href: "/mentor",
-    summary: "Review student project submissions, evaluate internship sprint tasks, and respond to questions.",
+    summary:
+      "Manage your Flowgrid intern profile details, password update, and workspace theme polarity.",
   },
   {
     label: "Admin Console",
     href: "/admin",
-    summary: "Manage bundled programmes, single INR pricing, internship approvals, payments, and test emails.",
+    summary:
+      "Provision intern accounts, assign course access, review Final Project deployments, and edit curriculum modules.",
   },
 ];
 
@@ -60,12 +50,14 @@ export function Header() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [wheelIndex, setWheelIndex] = useState(0);
-  const { user, isStaff } = useFirebaseAuth();
-  const signedIn = Boolean(user);
+  const { signedIn, isStaff } = useFirebaseAuth();
 
+  const visibleLinks = isStaff
+    ? [...studentLinks, { label: "Admin Console", href: "/admin" }]
+    : studentLinks;
   const visibleDestinations = isStaff
     ? wheelDestinations
-    : wheelDestinations.slice(0, 5);
+    : wheelDestinations.slice(0, 3);
   const selectedDestination =
     visibleDestinations[wheelIndex] ?? visibleDestinations[0];
 
@@ -79,7 +71,6 @@ export function Header() {
   }, [menuOpen]);
 
   const isActive = (href: string) => {
-    if (href === "/") return pathname === "/";
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
@@ -88,21 +79,21 @@ export function Header() {
       <div className="tgl-glass-strong mx-auto flex max-w-[1440px] items-center justify-between gap-2 rounded-2xl px-3 py-2 sm:gap-3 sm:px-4 sm:py-2.5 md:px-6">
         <Magnet padding={48} magnetStrength={4} maxOffset={6}>
           <Link
-            href="/"
+            href={signedIn ? (isStaff ? "/admin" : "/learn") : "/auth/login"}
             className="group flex shrink-0 items-center gap-2 whitespace-nowrap sm:gap-3"
-            aria-label="Touch Grass Later home"
+            aria-label="Flowgrid Learning home"
           >
-            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-foreground/20 text-[10px] font-semibold tracking-[-0.08em] text-foreground">
-              TG
+            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-foreground/20 text-[10px] font-semibold tracking-[-0.06em] text-foreground">
+              FG
             </span>
             <span className="text-[10px] font-semibold tracking-[0.11em] text-foreground sm:text-[11px] sm:tracking-[0.16em]">
-              TOUCH GRASS LATER
+              FLOWGRID LEARNING
             </span>
           </Link>
         </Magnet>
 
-        <nav aria-label="Main navigation" className="hidden items-center gap-5 lg:gap-7 md:flex">
-          {primaryLinks.map((link) => {
+        <nav aria-label="Main navigation" className="hidden items-center gap-6 lg:gap-8 md:flex">
+          {visibleLinks.map((link) => {
             const active = isActive(link.href);
             return (
               <Magnet key={link.href} padding={40} magnetStrength={4.5} maxOffset={5}>
@@ -121,20 +112,26 @@ export function Header() {
           })}
         </nav>
 
-        <div className="hidden shrink-0 items-center gap-2.5 md:flex">
+        <div className="hidden shrink-0 items-center gap-3 md:flex">
           <ThemeSwitcher variant="compact" />
-          <Link
-            href={signedIn ? "/learn" : "/auth/login"}
-            className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap px-2.5 py-2 text-xs font-medium text-foreground/80 transition-colors hover:text-foreground"
-          >
-            {signedIn ? "My Learning" : "Sign in"}
-          </Link>
+          {signedIn ? (
+            <div className="px-2">
+              <SignOutButton />
+            </div>
+          ) : (
+            <Link
+              href="/auth/login"
+              className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap px-2.5 py-2 text-xs font-medium text-foreground/80 transition-colors hover:text-foreground"
+            >
+              Sign in
+            </Link>
+          )}
           <Magnet padding={64} magnetStrength={2.8} maxOffset={8} scale={1.03}>
             <Link
-              href="/programmes"
+              href={signedIn ? COURSE_HREF : "/auth/login"}
               className="inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
-              Explore <ArrowUpRight size={14} aria-hidden="true" />
+              {signedIn ? "Open Course" : "Intern Login"} <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
           </Magnet>
           <Magnet padding={48} magnetStrength={3.5} maxOffset={6}>
@@ -164,7 +161,6 @@ export function Header() {
         </div>
       </div>
 
-      {/* Interactive Menu Drawer */}
       {menuOpen && (
         <div
           role="dialog"
@@ -172,11 +168,10 @@ export function Header() {
           aria-label="Interactive navigation menu"
           className="tgl-glass-strong mx-auto mt-2 grid max-h-[calc(100dvh-5.5rem)] max-w-[1440px] gap-6 overflow-y-auto rounded-3xl bg-background/95 p-5 backdrop-blur-2xl dark:bg-[#0d0d10]/95 md:grid-cols-[1.05fr_.95fr] md:p-8"
         >
-          {/* Left: Curved React Bits OptionWheel Menu */}
           <div className="tgl-subsurface flex flex-col justify-between rounded-2xl p-4 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-accent">
-                Menu Wheel · Scroll, drag or click
+                Flowgrid Navigator
               </p>
               <button
                 type="button"
@@ -188,12 +183,12 @@ export function Header() {
               </button>
             </div>
 
-            <div className="my-2 h-[270px] w-full sm:h-[310px]">
+            <div className="my-2 h-[250px] w-full sm:h-[290px]">
               <MenuOptionWheel
                 items={visibleDestinations.map((d) => d.label)}
                 defaultSelected={wheelIndex}
                 side="left"
-                fontSize={1.8}
+                fontSize={1.7}
                 spacing={1.45}
                 curve={0.85}
                 tilt={5.5}
@@ -228,14 +223,13 @@ export function Header() {
             </div>
           </div>
 
-          {/* Right: Direct Links + Theme Mode */}
           <nav aria-label="Quick navigation links" className="flex flex-col justify-between gap-5">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                Student Navigation
+                Workspace Routes
               </p>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {wheelDestinations.slice(0, 5).map((item, idx) => (
+                {visibleDestinations.map((item, idx) => (
                   <Magnet key={item.href} padding={40} magnetStrength={4} maxOffset={5}>
                     <Link
                       href={item.href}
@@ -263,31 +257,26 @@ export function Header() {
                 <ThemeSwitcher variant="segmented" />
               </div>
 
-              <div className={isStaff ? "grid grid-cols-3 gap-2 text-center text-xs" : "grid grid-cols-1 text-center text-xs"}>
-                <Link
-                  href={signedIn ? "/learn" : "/auth/login"}
-                  onClick={() => setMenuOpen(false)}
-                  className="flex min-h-10 items-center justify-center rounded-xl border border-border text-foreground/85 hover:border-foreground/30"
-                >
-                  {signedIn ? "My Learning" : "Sign in"}
-                </Link>
-                {isStaff && (
+              <div className="flex items-center justify-between rounded-xl border border-border px-4 py-2.5 text-xs">
+                {signedIn ? (
                   <>
                     <Link
-                      href="/mentor"
+                      href="/auth/change-password"
                       onClick={() => setMenuOpen(false)}
-                      className="flex min-h-10 items-center justify-center rounded-xl border border-border text-foreground/75 hover:border-foreground/30"
+                      className="text-foreground/80 hover:text-foreground"
                     >
-                      Mentor
+                      Change password
                     </Link>
-                    <Link
-                      href="/admin"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex min-h-10 items-center justify-center rounded-xl border border-border text-foreground/75 hover:border-foreground/30"
-                    >
-                      Admin
-                    </Link>
+                    <SignOutButton />
                   </>
+                ) : (
+                  <Link
+                    href="/auth/login"
+                    onClick={() => setMenuOpen(false)}
+                    className="font-medium text-accent"
+                  >
+                    Sign in
+                  </Link>
                 )}
               </div>
             </div>

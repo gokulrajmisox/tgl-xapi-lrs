@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
   Bell,
   BookOpen,
@@ -10,26 +9,26 @@ import {
   ChevronDown,
   Circle,
   ClipboardCheck,
-  ExternalLink,
   Lock,
   Play,
   PlayCircle,
   Send,
-  ShieldCheck,
+  Sparkles,
+  Trophy,
 } from "lucide-react";
 import type {
   CourseDetailResponse,
   SanitizedCourseLesson,
 } from "@/lib/courses/store";
 import type {
-  CertificateIssuanceRecord,
   InternshipApplicationRecord,
   InternshipRecord,
 } from "@/lib/certifications/store";
-import type {
-  ProjectSubmissionRecord,
-  SupportingFileMeta,
-} from "@/lib/learning-workspace-store";
+import {
+  formatProjectStatusLabel,
+  type ProjectSubmissionRecord,
+  type SupportingFileMeta,
+} from "@/lib/learning-workspace-types";
 import type {
   ProgressionStep,
   ProgressionStepKey,
@@ -39,7 +38,6 @@ import { LessonStudyViewer } from "./LessonStudyViewer";
 import { ModuleQuizCard } from "./ModuleQuizCard";
 import { WorkspaceProjectPanel } from "./WorkspaceProjectPanel";
 import { WorkspaceInternshipTasksPanel } from "./WorkspaceInternshipTasksPanel";
-import { WorkspaceCertificatePanel } from "./WorkspaceCertificatePanel";
 
 type UnlockedCourseDetail = Extract<CourseDetailResponse, { locked: false }>;
 
@@ -51,10 +49,8 @@ export function LearningRoadmap({
   onJumpToStep,
   enrolledAt,
   completedOn,
-  studentName,
   internshipTrack,
   internshipApplication,
-  issuedCertificate,
   activeLessonId,
   onSelectLessonId,
   busyLessonId,
@@ -63,6 +59,9 @@ export function LearningRoadmap({
   onToggleExerciseComplete,
   busyKnowledgeLessonId,
   onSubmitKnowledgeCheck,
+  busyLessonQuizId,
+  onSubmitLessonQuiz,
+  onSaveVideoProgress,
   busyModuleQuizId,
   moduleQuizExplanations,
   onSubmitModuleQuiz,
@@ -78,15 +77,21 @@ export function LearningRoadmap({
   onQuizAnswerChange,
   onSubmitQuiz,
   submissions,
+  customProjectTitle,
   githubUrl,
   deploymentUrl,
+  presentationVideoUrl,
+  technologiesInput,
   supportingEvidence,
   supportingFiles,
   summary,
   reflection,
   submittingProject,
+  onCustomProjectTitleChange,
   onGithubUrlChange,
   onDeploymentUrlChange,
+  onPresentationVideoUrlChange,
+  onTechnologiesInputChange,
   onSupportingEvidenceChange,
   onSupportingFilesChange,
   onRemoveSupportingFile,
@@ -94,9 +99,6 @@ export function LearningRoadmap({
   onReflectionChange,
   onStartProject,
   onSubmitProject,
-  claimingCert,
-  onClaimCertificate,
-  onDownloadCertificate,
   onRefreshWorkspace,
 }: {
   detail: UnlockedCourseDetail;
@@ -106,10 +108,8 @@ export function LearningRoadmap({
   onJumpToStep: (key: ProgressionStepKey) => void;
   enrolledAt: string | null;
   completedOn: string | null;
-  studentName: string;
   internshipTrack: InternshipRecord | null;
   internshipApplication: InternshipApplicationRecord | null;
-  issuedCertificate: CertificateIssuanceRecord | null;
   activeLessonId: string;
   onSelectLessonId: (lessonId: string) => void;
   busyLessonId: string | null;
@@ -118,6 +118,9 @@ export function LearningRoadmap({
   onToggleExerciseComplete?: (lessonId: string, completed: boolean) => Promise<void>;
   busyKnowledgeLessonId?: string | null;
   onSubmitKnowledgeCheck?: (lessonId: string, selectedIndex: number) => Promise<void>;
+  busyLessonQuizId?: string | null;
+  onSubmitLessonQuiz?: (lessonId: string, answers: Record<string, number>) => Promise<void>;
+  onSaveVideoProgress?: (lessonId: string, seconds: number) => void;
   busyModuleQuizId?: string | null;
   moduleQuizExplanations?: Record<string, Record<string, string>>;
   onSubmitModuleQuiz?: (moduleId: string, answers: Record<string, number>) => Promise<void>;
@@ -133,15 +136,21 @@ export function LearningRoadmap({
   onQuizAnswerChange: (questionId: string, optionIdx: number) => void;
   onSubmitQuiz: (e: React.FormEvent) => Promise<void>;
   submissions: ProjectSubmissionRecord[];
+  customProjectTitle: string;
   githubUrl: string;
   deploymentUrl: string;
+  presentationVideoUrl: string;
+  technologiesInput: string;
   supportingEvidence: string;
   supportingFiles: SupportingFileMeta[];
   summary: string;
   reflection: string;
   submittingProject: boolean;
+  onCustomProjectTitleChange: (val: string) => void;
   onGithubUrlChange: (val: string) => void;
   onDeploymentUrlChange: (val: string) => void;
+  onPresentationVideoUrlChange: (val: string) => void;
+  onTechnologiesInputChange: (val: string) => void;
   onSupportingEvidenceChange: (val: string) => void;
   onSupportingFilesChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveSupportingFile: (name: string) => void;
@@ -149,9 +158,6 @@ export function LearningRoadmap({
   onReflectionChange: (val: string) => void;
   onStartProject: () => void;
   onSubmitProject: () => Promise<void>;
-  claimingCert: boolean;
-  onClaimCertificate: () => Promise<void>;
-  onDownloadCertificate: () => void;
   onRefreshWorkspace: () => Promise<void>;
 }) {
   const [showAnnouncements, setShowAnnouncements] = useState(false);
@@ -291,38 +297,38 @@ export function LearningRoadmap({
 
               {isExpanded && (
                 <div className="border-t border-border px-5 pb-6 pt-5 sm:px-6">
-                  {/* STEP 1: ENROLLED */}
+                  {/* STEP 1: COURSE ASSIGNED */}
                   {step.key === "enrolled" && (
                     <div className="space-y-4 text-xs">
                       <div className="grid gap-3 sm:grid-cols-3">
                         <div className="tgl-subsurface rounded-2xl p-4">
-                          <p className="text-[11px] text-muted-foreground">Enrollment confirmation</p>
+                          <p className="text-[11px] text-muted-foreground">Assignment Status</p>
                           <p className="mt-1 font-semibold text-emerald-700 dark:text-emerald-300">
-                            Confirmed · Single Fee Paid
+                            Assigned · Full Academy Access
                           </p>
                           <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
                             {enrolledAt
-                              ? `Joined ${new Date(enrolledAt).toLocaleDateString("en-IN", {
+                              ? `Assigned ${new Date(enrolledAt).toLocaleDateString("en-IN", {
                                   day: "2-digit",
                                   month: "short",
                                   year: "numeric",
                                 })}`
-                              : "Active programme access"}
+                              : "Active intern access"}
                           </p>
                         </div>
                         <div className="tgl-subsurface rounded-2xl p-4">
-                          <p className="text-[11px] text-muted-foreground">Assigned Mentor</p>
+                          <p className="text-[11px] text-muted-foreground">Lead Instructor</p>
                           <p className="mt-1 font-semibold text-foreground">{detail.course.mentorName}</p>
                           <p className="mt-1 text-[11px] text-muted-foreground">{detail.course.mentorRole}</p>
                         </div>
                         <div className="tgl-subsurface rounded-2xl p-4">
-                          <p className="text-[11px] text-muted-foreground">Included Credential</p>
+                          <p className="text-[11px] text-muted-foreground">Academy Deliverable</p>
                           <p className="mt-1 font-semibold text-foreground">
-                            {detail.course.includedCertificateTitle}
+                            {detail.project.title}
                           </p>
-                          <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-300">
-                            <ShieldCheck size={12} aria-hidden="true" />
-                            ₹0 extra fee on completion
+                          <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-accent">
+                            <Sparkles size={12} aria-hidden="true" />
+                            Reviewed in Flowgrid Admin
                           </p>
                         </div>
                       </div>
@@ -336,7 +342,7 @@ export function LearningRoadmap({
                           >
                             <span className="flex items-center gap-2">
                               <Bell size={14} className="text-accent" aria-hidden="true" />
-                              Mentor announcements ({detail.announcements.length})
+                              Academy announcements ({detail.announcements.length})
                             </span>
                             <ChevronDown
                               size={15}
@@ -369,7 +375,7 @@ export function LearningRoadmap({
                     </div>
                   )}
 
-                  {/* STEP 2: LEARNING MODULES, VIDEO EMBEDS, LABS, MODULE QUIZZES & ASSIGNMENTS */}
+                  {/* STEP 2: LEARNING MODULES, VIDEO EMBEDS, LABS, LESSON QUIZZES & ASSIGNMENTS */}
                   {step.key === "learning_modules" && activeLesson && (
                     <div className="space-y-6">
                       <div className="grid gap-6 lg:grid-cols-[270px_1fr]">
@@ -477,9 +483,12 @@ export function LearningRoadmap({
                             }
                             exerciseCompletion={detail.exerciseCompletions[activeLesson.id]}
                             knowledgeCheckResult={detail.knowledgeCheckResults[activeLesson.id]}
+                            lessonQuizAttempt={detail.lessonQuizAttempts?.[activeLesson.id]}
+                            videoSeconds={detail.videoProgressSeconds?.[activeLesson.id] ?? 0}
                             busyLesson={busyLessonId === activeLesson.id}
                             busyExercise={busyExerciseLessonId === activeLesson.id}
                             busyKnowledgeCheck={busyKnowledgeLessonId === activeLesson.id}
+                            busyLessonQuiz={busyLessonQuizId === activeLesson.id}
                             canGoPrev={activeLessonIdx > 0}
                             canGoNext={activeLessonIdx < flatLessons.length - 1}
                             allLessonsDone={lessonsDone}
@@ -494,6 +503,16 @@ export function LearningRoadmap({
                                 void onSubmitKnowledgeCheck(activeLesson.id, selectedIndex);
                               }
                             }}
+                            onSubmitLessonQuiz={
+                              onSubmitLessonQuiz
+                                ? (answers) => onSubmitLessonQuiz(activeLesson.id, answers)
+                                : undefined
+                            }
+                            onSaveVideoProgress={
+                              onSaveVideoProgress
+                                ? (secs) => onSaveVideoProgress(activeLesson.id, secs)
+                                : undefined
+                            }
                             onPrevLesson={() => {
                               const prev = flatLessons[activeLessonIdx - 1];
                               if (prev) onSelectLessonId(prev.id);
@@ -520,14 +539,14 @@ export function LearningRoadmap({
                         </div>
                       </div>
 
-                      {/* Applied Course Assignments */}
+                      {/* Applied Practice Assignments */}
                       {detail.assignments.length > 0 && (
                         <div className="border-t border-border pt-5">
                           <h3 className="text-sm font-semibold text-foreground sm:text-base">
-                            Applied Practice Assignments ({detail.assignments.length})
+                            Applied Practice Checkpoints ({detail.assignments.length})
                           </h3>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            Optional applied checkpoints to sharpen your implementation before submitting the capstone project.
+                            Optional applied checkpoints to refine your motion, 3D scene setup, and responsive layouts before your flagship website submission.
                           </p>
                           <div className="mt-4 grid gap-4 md:grid-cols-2">
                             {detail.assignments.map((asgn) => {
@@ -597,7 +616,7 @@ export function LearningRoadmap({
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                           <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-accent">
-                            Graded Module Assessment · Pass mark {detail.quiz.passingScorePercent}%
+                            Final Course Assessment · Pass mark {detail.quiz.passingScorePercent}%
                           </p>
                           <h3 className="mt-1 text-lg font-semibold text-foreground">
                             {detail.quiz.title}
@@ -643,7 +662,7 @@ export function LearningRoadmap({
                                       name={q.id}
                                       checked={checked}
                                       onChange={() => onQuizAnswerChange(q.id, optIdx)}
-                                      className="mt-0.5 accent-[var(--tgl-accent)]"
+                                      className="mt-0.5 accent-[var(--accent)]"
                                     />
                                     <span>{opt}</span>
                                   </label>
@@ -678,7 +697,7 @@ export function LearningRoadmap({
                               onClick={() => onJumpToStep("project_unlocked")}
                               className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:border-foreground/30"
                             >
-                              Continue to Project Assignment <ArrowRight size={13} aria-hidden="true" />
+                              Continue to Final Project <ArrowRight size={13} aria-hidden="true" />
                             </button>
                           )}
                         </div>
@@ -686,13 +705,13 @@ export function LearningRoadmap({
                     </div>
                   )}
 
-                  {/* STEP 4: PROJECT ASSIGNMENT UNLOCKED */}
+                  {/* STEP 4: FINAL PROJECT UNLOCKED */}
                   {step.key === "project_unlocked" && (
                     <div className="tgl-subsurface rounded-2xl p-5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                           <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-accent">
-                            Practical Capstone Brief · {detail.project.estimatedHours} hours
+                            Final Capstone Brief · {detail.project.estimatedHours} hours
                           </p>
                           <h3 className="mt-1 text-base font-semibold text-foreground">
                             {detail.project.title}
@@ -708,7 +727,7 @@ export function LearningRoadmap({
                             className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-xs font-medium text-accent-foreground disabled:opacity-50 whitespace-nowrap shrink-0"
                           >
                             <Play size={13} aria-hidden="true" />
-                            Start Project Assignment
+                            Start Final Project
                           </button>
                         ) : (
                           <button
@@ -723,7 +742,7 @@ export function LearningRoadmap({
                     </div>
                   )}
 
-                  {/* STEP 5: PROJECT SUBMISSION WORKSPACE */}
+                  {/* STEP 5: FINAL PROJECT SUBMISSION WORKSPACE */}
                   {step.key === "project_submitted" && (
                     <WorkspaceProjectPanel
                       project={detail.project}
@@ -731,15 +750,21 @@ export function LearningRoadmap({
                       canAccessProject={progression.canAccessProject}
                       lockReason={progression.projectLockReason}
                       submissions={submissions}
+                      customProjectTitle={customProjectTitle}
                       githubUrl={githubUrl}
                       deploymentUrl={deploymentUrl}
+                      presentationVideoUrl={presentationVideoUrl}
+                      technologiesInput={technologiesInput}
                       supportingEvidence={supportingEvidence}
                       supportingFiles={supportingFiles}
                       summary={summary}
                       reflection={reflection}
                       submittingProject={submittingProject}
+                      onCustomProjectTitleChange={onCustomProjectTitleChange}
                       onGithubUrlChange={onGithubUrlChange}
                       onDeploymentUrlChange={onDeploymentUrlChange}
+                      onPresentationVideoUrlChange={onPresentationVideoUrlChange}
+                      onTechnologiesInputChange={onTechnologiesInputChange}
                       onSupportingEvidenceChange={onSupportingEvidenceChange}
                       onSupportingFilesChange={onSupportingFilesChange}
                       onRemoveSupportingFile={onRemoveSupportingFile}
@@ -751,15 +776,15 @@ export function LearningRoadmap({
                     />
                   )}
 
-                  {/* STEP 6: PROJECT MENTOR EVALUATION & APPROVAL */}
+                  {/* STEP 6: ADMIN REVIEW & APPROVAL */}
                   {step.key === "project_approved" && (
                     <div className="tgl-subsurface rounded-2xl p-5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="font-semibold text-foreground">
-                          Mentor Evaluation ({detail.project.mentorName})
+                          Administrator Review ({detail.project.mentorName})
                         </p>
-                        <span className="rounded-full bg-accent/12 px-3 py-1 text-[11px] font-medium text-accent capitalize">
-                          {(latestSubmission?.status ?? "pending").replaceAll("_", " ")}
+                        <span className="rounded-full bg-accent/12 px-3 py-1 text-[11px] font-medium text-accent">
+                          {formatProjectStatusLabel(latestSubmission?.status ?? "not_started")}
                         </span>
                       </div>
                       {latestSubmission?.mentorFeedback ? (
@@ -769,7 +794,7 @@ export function LearningRoadmap({
                         </div>
                       ) : (
                         <p className="mt-2 leading-5 text-muted-foreground">
-                          Your repository and implementation notes are queued for review in the Mentor Console. Once approved, internship sprint tasks unlock automatically below.
+                          Your live website URL, GitHub repository, and project summary are queued for review by your Flowgrid administrator.
                         </p>
                       )}
                       {latestSubmission?.status === "revision_required" && (
@@ -784,35 +809,34 @@ export function LearningRoadmap({
                     </div>
                   )}
 
-                  {/* STEP 7: INTERNSHIP SPRINT TASKS & PROGRAMME COMPLETION */}
-                  {step.key === "program_completed" && (
-                    <WorkspaceInternshipTasksPanel
-                      internshipTrack={internshipTrack}
-                      internshipApplication={internshipApplication}
-                      canSubmitTasks={progression.canSubmitInternshipTasks}
-                      lockReason={progression.internshipTaskLockReason}
-                      completedOn={completedOn}
-                      onTaskUpdated={onRefreshWorkspace}
-                    />
-                  )}
-
-                  {/* STEP 8 & 9: CERTIFICATE CLAIM & VERIFIED CREDENTIAL */}
-                  {(step.key === "certificate_unlocked" ||
-                    step.key === "certificate_claimed") && (
-                    <WorkspaceCertificatePanel
-                      certificateTitle={detail.course.includedCertificateTitle}
-                      programmeTitle={detail.course.title}
-                      studentName={studentName}
-                      joinedOn={enrolledAt}
-                      completedOn={completedOn}
-                      certificateState={progression.certificateState}
-                      lockReason={progression.certificateLockReason}
-                      issuedCertificate={issuedCertificate}
-                      claiming={claimingCert}
-                      onClaimCertificate={onClaimCertificate}
-                      onDownloadCertificate={onDownloadCertificate}
-                    />
-                  )}
+                  {/* STEP 7: COURSE COMPLETED */}
+                  {step.key === "program_completed" &&
+                    (internshipTrack ? (
+                      <WorkspaceInternshipTasksPanel
+                        internshipTrack={internshipTrack}
+                        internshipApplication={internshipApplication}
+                        canSubmitTasks={progression.canSubmitInternshipTasks}
+                        lockReason={progression.internshipTaskLockReason}
+                        completedOn={completedOn}
+                        onTaskUpdated={onRefreshWorkspace}
+                      />
+                    ) : (
+                      <div className="tgl-subsurface rounded-2xl p-5 text-xs">
+                        <div className="flex items-start gap-3">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                            <Trophy size={16} aria-hidden="true" />
+                          </span>
+                          <div>
+                            <p className="font-semibold text-foreground">
+                              Creative Web Development Academy Completed
+                            </p>
+                            <p className="mt-1 leading-5 text-muted-foreground">
+                              All 8 learning modules, interactive exercises, checkpoint quizzes, and your Final Interactive Website capstone have been verified by Flowgrid Learning.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                 </div>
               )}
             </div>

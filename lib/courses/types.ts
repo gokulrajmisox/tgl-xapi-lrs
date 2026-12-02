@@ -12,6 +12,7 @@ export type CourseResourceLink = {
   title: string;
   provider: string;
   url: string;
+  duration?: string;
 };
 
 export type CourseKeyConcept = {
@@ -65,6 +66,12 @@ export type CourseLessonAttachment = {
   sizeLabel?: string;
 };
 
+export type CourseRealWorldExample = {
+  siteName: string;
+  url: string;
+  note: string;
+};
+
 export type CourseQuizQuestion = {
   id: string;
   prompt: string;
@@ -105,10 +112,15 @@ export type CourseLesson = {
   diagram?: CourseLessonDiagram;
   practicalExercise?: CoursePracticalExercise;
   commonMistakes?: CourseCommonMistake[];
+  bestPractices?: string[];
+  realWorldExamples?: CourseRealWorldExample[];
   keyTakeaways?: string[];
   knowledgeCheck?: CourseKnowledgeCheck;
+  lessonQuiz?: CourseQuizQuestion[];
   youtubeVideoId?: string;
   youtubeUrl?: string;
+  videoTitle?: string;
+  videoDescription?: string;
   videoCreator?: string;
   resources: CourseResourceLink[];
   attachments?: CourseLessonAttachment[];
@@ -156,7 +168,12 @@ export type CourseDefinition = {
   slug: string;
   title: string;
   subtitle: string;
-  category: "Engineering" | "Data & AI" | "Infrastructure" | "Product & design";
+  category:
+    | "Creative Web"
+    | "Engineering"
+    | "Data & AI"
+    | "Infrastructure"
+    | "Product & design";
   level: string;
   pricePaise: number;
   currency: "INR";

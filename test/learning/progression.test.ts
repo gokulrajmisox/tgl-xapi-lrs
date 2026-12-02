@@ -5,35 +5,37 @@ import {
   canAccessInternshipTasks,
   computeUnifiedProgrammeProgression,
 } from "../../lib/learning/progression";
+import { POST as workspacePost } from "../../app/api/workspace/learner/route";
+import { DEFAULT_COURSE_ID, DEFAULT_PROJECT_SLUG } from "../../lib/courses/catalog";
+import { createInternAccount, resetInternDirectoryForTest } from "../../lib/auth/intern-store";
 import {
-  POST as workspacePost,
-} from "../../app/api/workspace/learner/route";
-import { resetCoursesStoreForTest } from "../../lib/courses/store";
-import { DEMO_STUDENT_ID, resetMemoryStoreForTest } from "../../lib/certifications/store";
+  resetCoursesStoreForTest,
+  syncInternCourseAssignments,
+} from "../../lib/courses/store";
+import { resetMemoryStoreForTest } from "../../lib/certifications/store";
 import { resetWorkspaceStoreForTest } from "../../lib/learning-workspace-store";
 import {
   createSignedSessionToken,
   FIREBASE_SESSION_COOKIE_NAME,
 } from "../../lib/firebase/server";
 
-test("progression steps strictly remain locked until prerequisites complete in order", () => {
-  // 1. Freshly enrolled student with partial lessons
+test("7-step Flowgrid progression remains locked until course assignment, lessons, assessment, and project milestones complete", () => {
+  // 1. Course assigned, partial lessons
   const step2 = computeUnifiedProgrammeProgression({
     enrolled: true,
-    completedLessonCount: 1,
-    totalLessonCount: 5,
+    completedLessonCount: 4,
+    totalLessonCount: 32,
     quizPassed: false,
     projectStatus: "not_started",
-    hasInternshipTrack: true,
-    totalInternshipTasks: 2,
+    hasInternshipTrack: false,
+    totalInternshipTasks: 0,
     approvedInternshipTasksCount: 0,
     internshipFinalApproved: false,
-    certificateStatus: "none",
-    certificateClaimed: false,
   });
 
   assert.equal(step2.completedStepsCount, 1);
-  assert.equal(step2.remainingStepsCount, 8);
+  assert.equal(step2.totalStepsCount, 7);
+  assert.equal(step2.remainingStepsCount, 6);
   assert.equal(step2.currentStep.key, "learning_modules");
   assert.equal(step2.steps[0].status, "completed");
   assert.equal(step2.steps[1].status, "active");
@@ -42,146 +44,83 @@ test("progression steps strictly remain locked until prerequisites complete in o
   }
   assert.equal(step2.canAccessProject, false);
   assert.equal(step2.projectStageStatus, "locked");
-  assert.equal(step2.canSubmitInternshipTasks, false);
-  assert.equal(step2.certificateState, "locked");
 
-  // 2. Lessons finished, quiz still pending
+  // 2. Lessons finished, final assessment still pending
   const step3 = computeUnifiedProgrammeProgression({
     enrolled: true,
-    completedLessonCount: 5,
-    totalLessonCount: 5,
+    completedLessonCount: 32,
+    totalLessonCount: 32,
     quizPassed: false,
     projectStatus: "not_started",
-    hasInternshipTrack: true,
-    totalInternshipTasks: 2,
+    hasInternshipTrack: false,
+    totalInternshipTasks: 0,
     approvedInternshipTasksCount: 0,
     internshipFinalApproved: false,
-    certificateStatus: "none",
-    certificateClaimed: false,
   });
   assert.equal(step3.completedStepsCount, 2);
   assert.equal(step3.currentStep.key, "modules_completed");
   assert.equal(step3.canAccessProject, false);
 
-  // 3. Quiz passed -> Project unlocked
+  // 3. Assessment passed -> Final Project unlocked
   const step4 = computeUnifiedProgrammeProgression({
     enrolled: true,
-    completedLessonCount: 5,
-    totalLessonCount: 5,
+    completedLessonCount: 32,
+    totalLessonCount: 32,
     quizPassed: true,
     projectStatus: "not_started",
-    hasInternshipTrack: true,
-    totalInternshipTasks: 2,
+    hasInternshipTrack: false,
+    totalInternshipTasks: 0,
     approvedInternshipTasksCount: 0,
     internshipFinalApproved: false,
-    certificateStatus: "none",
-    certificateClaimed: false,
   });
   assert.equal(step4.completedStepsCount, 3);
   assert.equal(step4.currentStep.key, "project_unlocked");
   assert.equal(step4.canAccessProject, true);
   assert.equal(step4.projectStageStatus, "available");
 
-  // 4. Revision requested keeps Step 5 active with Changes requested label
+  // 4. Improvements requested keeps project_submitted active
   const revision = computeUnifiedProgrammeProgression({
     enrolled: true,
-    completedLessonCount: 5,
-    totalLessonCount: 5,
+    completedLessonCount: 32,
+    totalLessonCount: 32,
     quizPassed: true,
     projectStatus: "revision_required",
-    hasInternshipTrack: true,
-    totalInternshipTasks: 2,
+    hasInternshipTrack: false,
+    totalInternshipTasks: 0,
     approvedInternshipTasksCount: 0,
     internshipFinalApproved: false,
-    certificateStatus: "none",
-    certificateClaimed: false,
   });
   assert.equal(revision.currentStep.key, "project_submitted");
   assert.equal(revision.projectStageStatus, "revision_required");
-  assert.equal(revision.canSubmitInternshipTasks, false);
 
-  // 5. Project approved -> Program completion active (internship tasks unlocked)
-  const step7 = computeUnifiedProgrammeProgression({
+  // 5. Project approved -> 100% Course Completed (no certificate step)
+  const completed = computeUnifiedProgrammeProgression({
     enrolled: true,
-    completedLessonCount: 5,
-    totalLessonCount: 5,
+    completedLessonCount: 32,
+    totalLessonCount: 32,
     quizPassed: true,
     projectStatus: "approved",
-    hasInternshipTrack: true,
-    totalInternshipTasks: 2,
-    approvedInternshipTasksCount: 1,
+    hasInternshipTrack: false,
+    totalInternshipTasks: 0,
+    approvedInternshipTasksCount: 0,
     internshipFinalApproved: false,
-    certificateStatus: "none",
-    certificateClaimed: false,
   });
-  assert.equal(step7.completedStepsCount, 6);
-  assert.equal(step7.currentStep.key, "program_completed");
-  assert.equal(step7.canSubmitInternshipTasks, true);
-  assert.equal(step7.certificateState, "locked");
-
-  // 6. Completed & Mentor approved -> Certificate Eligible -> Issued -> Claimed
-  const eligible = computeUnifiedProgrammeProgression({
-    enrolled: true,
-    completedLessonCount: 5,
-    totalLessonCount: 5,
-    quizPassed: true,
-    projectStatus: "approved",
-    hasInternshipTrack: true,
-    totalInternshipTasks: 2,
-    approvedInternshipTasksCount: 2,
-    internshipFinalApproved: true,
-    certificateStatus: "none",
-    certificateClaimed: false,
-  });
-  assert.equal(eligible.completedStepsCount, 7);
-  assert.equal(eligible.certificateState, "eligible");
-  assert.equal(eligible.currentStep.key, "certificate_unlocked");
-
-  const issued = computeUnifiedProgrammeProgression({
-    enrolled: true,
-    completedLessonCount: 5,
-    totalLessonCount: 5,
-    quizPassed: true,
-    projectStatus: "approved",
-    hasInternshipTrack: true,
-    totalInternshipTasks: 2,
-    approvedInternshipTasksCount: 2,
-    internshipFinalApproved: true,
-    certificateStatus: "issued",
-    certificateClaimed: false,
-  });
-  assert.equal(issued.completedStepsCount, 8);
-  assert.equal(issued.certificateState, "issued");
-  assert.equal(issued.currentStep.key, "certificate_claimed");
-
-  const claimed = computeUnifiedProgrammeProgression({
-    enrolled: true,
-    completedLessonCount: 5,
-    totalLessonCount: 5,
-    quizPassed: true,
-    projectStatus: "approved",
-    hasInternshipTrack: true,
-    totalInternshipTasks: 2,
-    approvedInternshipTasksCount: 2,
-    internshipFinalApproved: true,
-    certificateStatus: "issued",
-    certificateClaimed: true,
-  });
-  assert.equal(claimed.completedStepsCount, 9);
-  assert.equal(claimed.remainingStepsCount, 0);
-  assert.equal(claimed.overallProgressPercent, 100);
-  assert.equal(claimed.certificateState, "claimed");
+  assert.equal(completed.completedStepsCount, 7);
+  assert.equal(completed.remainingStepsCount, 0);
+  assert.equal(completed.overallProgressPercent, 100);
+  assert.equal(completed.programCompleted, true);
+  assert.equal(completed.currentActivity, "Course Completed");
 });
 
 test("prerequisite guards explain missing steps cleanly", () => {
-  const notEnrolled = canAccessCourseProject({
+  const notAssigned = canAccessCourseProject({
     enrolled: false,
     completedLessonCount: 0,
-    totalLessonCount: 5,
+    totalLessonCount: 32,
     quizPassed: false,
   });
-  assert.equal(notEnrolled.allowed, false);
-  assert.match(notEnrolled.reason ?? "", /enrol/i);
+  assert.equal(notAssigned.allowed, false);
+  assert.match(notAssigned.reason ?? "", /administrator to assign/i);
 
   const taskLocked = canAccessInternshipTasks({
     allModulesAndQuizDone: true,
@@ -191,28 +130,42 @@ test("prerequisite guards explain missing steps cleanly", () => {
   assert.match(taskLocked.reason ?? "", /mentor approval/i);
 });
 
-test("POST /api/workspace/learner blocks project start/submit with 403 when course prerequisites are incomplete", async () => {
+test("POST /api/workspace/learner enforces 401 unauthenticated and 403 prerequisite gating for build-award-worthy-website", async () => {
   resetMemoryStoreForTest();
   resetCoursesStoreForTest();
   resetWorkspaceStoreForTest();
+  resetInternDirectoryForTest({ disableDisk: true });
 
-  // Unauthenticated request must return 401 (never auto-login)
+  // Unauthenticated request returns 401
   const unauthRes = await workspacePost(
     new Request("http://localhost:3000/api/workspace/learner", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "start_project",
-        projectSlug: "cli-telemetry-analyzer",
+        projectSlug: DEFAULT_PROJECT_SLUG,
       }),
     }),
   );
   assert.equal(unauthRes.status, 401);
 
-  const studentToken = createSignedSessionToken({
-    uid: DEMO_STUDENT_ID,
-    email: "aarav.sharma@example.edu",
-    displayName: "Aarav Sharma",
+  const created = await createInternAccount({
+    name: "Neha Rao",
+    email: "neha.rao@flowgrid.internal",
+    password: "InternPassword#2026",
+    assignedCourseIds: [DEFAULT_COURSE_ID],
+  });
+  assert.ok(created.intern);
+  await syncInternCourseAssignments({
+    userId: created.intern.id,
+    assignedCourseIds: [DEFAULT_COURSE_ID],
+    isActive: true,
+  });
+
+  const internToken = createSignedSessionToken({
+    uid: created.intern.id,
+    email: created.intern.email,
+    displayName: created.intern.name,
     avatarUrl: null,
     emailVerified: true,
     authProvider: "password",
@@ -220,16 +173,16 @@ test("POST /api/workspace/learner blocks project start/submit with 403 when cour
   });
   const authHeaders = {
     "Content-Type": "application/json",
-    cookie: `${FIREBASE_SESSION_COOKIE_NAME}=${studentToken}`,
+    cookie: `${FIREBASE_SESSION_COOKIE_NAME}=${internToken}`,
   };
 
-  // Demo student is enrolled in python-systems-cli ("cli-telemetry-analyzer") with 1/5 lessons done and no quiz pass
+  // Starting final project before finishing lessons returns 403
   const req = new Request("http://localhost:3000/api/workspace/learner", {
     method: "POST",
     headers: authHeaders,
     body: JSON.stringify({
       action: "start_project",
-      projectSlug: "cli-telemetry-analyzer",
+      projectSlug: DEFAULT_PROJECT_SLUG,
     }),
   });
   const res = await workspacePost(req);
@@ -237,17 +190,21 @@ test("POST /api/workspace/learner blocks project start/submit with 403 when cour
   const body = (await res.json()) as { error?: string };
   assert.match(body.error ?? "", /Complete all learning modules/i);
 
-  // Attempting to submit web project directly without enrolling in web-architecture-systems also returns 403
-  const submitReq = new Request("http://localhost:3000/api/workspace/learner", {
-    method: "POST",
-    headers: authHeaders,
-    body: JSON.stringify({
-      action: "submit_project",
-      projectSlug: "accessible-learning-portfolio",
-      githubUrl: "https://github.com/example/bypass-attempt",
-      summary: "Attempting direct API project submission before enrollment.",
+  // Submitting project directly before prerequisites also returns 403
+  const submitRes = await workspacePost(
+    new Request("http://localhost:3000/api/workspace/learner", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        action: "submit_project",
+        projectSlug: DEFAULT_PROJECT_SLUG,
+        customProjectTitle: "Kanso Studio",
+        githubUrl: "https://github.com/flowgrid/kanso-studio",
+        deploymentUrl: "https://kanso-studio.vercel.app",
+        technologiesUsed: ["React", "GSAP", "Three.js"],
+        summary: "Attempting direct API project submission before module completion.",
+      }),
     }),
-  });
-  const submitRes = await workspacePost(submitReq);
+  );
   assert.equal(submitRes.status, 403);
 });

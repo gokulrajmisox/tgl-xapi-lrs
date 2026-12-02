@@ -7,9 +7,7 @@ export type ProgressionStepKey =
   | "project_unlocked"
   | "project_submitted"
   | "project_approved"
-  | "program_completed"
-  | "certificate_unlocked"
-  | "certificate_claimed";
+  | "program_completed";
 
 export type ProgressionStepState = "completed" | "active" | "locked";
 
@@ -32,13 +30,6 @@ export type ProjectStageStatus =
   | "revision_required"
   | "approved";
 
-export type CertificateLifecycleState =
-  | "locked"
-  | "eligible"
-  | "generating"
-  | "issued"
-  | "claimed";
-
 export type UnifiedProgrammeProgression = {
   steps: ProgressionStep[];
   overallProgressPercent: number;
@@ -54,8 +45,6 @@ export type UnifiedProgrammeProgression = {
   projectLockReason: string | null;
   canSubmitInternshipTasks: boolean;
   internshipTaskLockReason: string | null;
-  certificateState: CertificateLifecycleState;
-  certificateLockReason: string | null;
   allModulesAndQuizDone: boolean;
   projectApproved: boolean;
   internshipTasksApproved: boolean;
@@ -72,8 +61,6 @@ export type ProgressionInput = {
   totalInternshipTasks: number;
   approvedInternshipTasksCount: number;
   internshipFinalApproved: boolean;
-  certificateStatus: "none" | "pending_approval" | "issued" | "revoked";
-  certificateClaimed: boolean;
 };
 
 export function canAccessCourseProject(params: {
@@ -85,7 +72,7 @@ export function canAccessCourseProject(params: {
   if (!params.enrolled) {
     return {
       allowed: false,
-      reason: "Enrol in the programme first to unlock learning modules and projects.",
+      reason: "Ask your Flowgrid administrator to assign this course to unlock modules and projects.",
     };
   }
   const lessonsDone =
@@ -118,7 +105,7 @@ export function canAccessInternshipTasks(params: {
   if (!params.projectApproved) {
     return {
       allowed: false,
-      reason: "Earn mentor approval on your practical project before submitting internship tasks.",
+      reason: "Earn mentor approval on your practical project before submitting sprint tasks.",
     };
   }
   return { allowed: true, reason: null };
@@ -158,16 +145,11 @@ export function computeUnifiedProgrammeProgression(
     internshipTasksApproved &&
     (input.hasInternshipTrack ? input.internshipFinalApproved : true);
 
-  const certificateIssued =
-    programCompleted && input.certificateStatus === "issued";
-  const certificateClaimed = certificateIssued && input.certificateClaimed;
-
   const taskAccess = canAccessInternshipTasks({
     allModulesAndQuizDone,
     projectApproved,
   });
 
-  // Derive ProjectStageStatus cleanly
   const projectStageStatus: ProjectStageStatus = !projectAccess.allowed
     ? "locked"
     : input.projectStatus === "not_started"
@@ -178,15 +160,6 @@ export function computeUnifiedProgrammeProgression(
           ? "revision_required"
           : input.projectStatus;
 
-  const certificateState: CertificateLifecycleState = !programCompleted
-    ? "locked"
-    : certificateClaimed
-      ? "claimed"
-      : certificateIssued
-        ? "issued"
-        : "eligible";
-
-  // Build ordered step booleans
   const stepDoneFlags: boolean[] = [
     input.enrolled,
     lessonsDone,
@@ -195,11 +168,8 @@ export function computeUnifiedProgrammeProgression(
     projectSubmittedOrFurther,
     projectApproved,
     programCompleted,
-    certificateIssued,
-    certificateClaimed,
   ];
 
-  // Ensure strict monotonic sequence: once a prerequisite step is false, no later step can be completed or active
   for (let i = 1; i < stepDoneFlags.length; i += 1) {
     if (!stepDoneFlags[i - 1]) {
       stepDoneFlags[i] = false;
@@ -222,18 +192,18 @@ export function computeUnifiedProgrammeProgression(
   const stepDefinitions: Array<Omit<ProgressionStep, "stepNumber" | "status">> = [
     {
       key: "enrolled",
-      title: "Enrolled",
-      description: "Verified programme enrolment unlocking lessons, project, internship & included certificate.",
-      lockReason: input.enrolled ? null : "Complete programme enrolment to begin.",
-      statusLabel: input.enrolled ? "Active" : "Enrol required",
+      title: "Course Assigned",
+      description: "Administrator assignment unlocking course lessons, quizzes, and practical capstone.",
+      lockReason: input.enrolled ? null : "Contact your Flowgrid administrator to assign this course.",
+      statusLabel: input.enrolled ? "Assigned" : "Not assigned",
     },
     {
       key: "learning_modules",
       title: "Learning Modules",
-      description: `Read study notes, watch curated lectures & review assignments (${input.completedLessonCount}/${input.totalLessonCount} lessons).`,
-      lockReason: input.enrolled ? null : "Enrol in the programme first.",
+      description: `Read study notes, complete exercises & knowledge checks (${input.completedLessonCount}/${input.totalLessonCount} lessons).`,
+      lockReason: input.enrolled ? null : "Course assignment required first.",
       statusLabel: lessonsDone
-        ? "All lessons done"
+        ? "Module Completed"
         : `${input.completedLessonCount}/${input.totalLessonCount} lessons`,
     },
     {
@@ -244,7 +214,7 @@ export function computeUnifiedProgrammeProgression(
         ? null
         : `Finish ${remainingLessons} remaining lesson${remainingLessons === 1 ? "" : "s"} to unlock the graded quiz check.`,
       statusLabel: allModulesAndQuizDone
-        ? "Quiz passed"
+        ? "Module Completed"
         : lessonsDone
           ? "Quiz pending"
           : "Locked",
@@ -269,7 +239,7 @@ export function computeUnifiedProgrammeProgression(
         : "Unlock and start your project assignment first.",
       statusLabel:
         input.projectStatus === "revision_required"
-          ? "Changes requested"
+          ? "Improvements Requested"
           : projectSubmittedOrFurther
             ? "Submitted"
             : projectStartedOrFurther
@@ -279,67 +249,35 @@ export function computeUnifiedProgrammeProgression(
     {
       key: "project_approved",
       title: "Project Approved",
-      description: "Mentor reviews deliverables, rubric criteria, and approves your project.",
+      description: "Administrator reviews live website, GitHub repository, and approves your capstone.",
       lockReason: projectSubmittedOrFurther
         ? null
         : input.projectStatus === "revision_required"
-          ? "Address mentor feedback and resubmit your project."
-          : "Submit your project assignment for mentor evaluation.",
+          ? "Address administrator feedback, redeploy, and resubmit your project."
+          : "Submit your final interactive website for administrator review.",
       statusLabel: projectApproved
         ? "Approved"
         : input.projectStatus === "under_review"
-          ? "Under review"
+          ? "Under Review"
           : input.projectStatus === "submitted"
-            ? "Awaiting review"
+            ? "Submitted"
             : "Locked",
     },
     {
       key: "program_completed",
-      title: "Program Completed",
+      title: "Course Completed",
       description: input.hasInternshipTrack
-        ? `Complete ${input.totalInternshipTasks} internship sprint tasks and earn final mentor completion sign-off.`
-        : "Mentor final completion verification confirmed.",
+        ? `Complete ${input.totalInternshipTasks} sprint tasks and earn final review sign-off.`
+        : "All 8 creative web modules, quizzes, and flagship capstone verified.",
       lockReason: projectApproved
         ? null
-        : "Your practical project must be approved by a mentor first.",
+        : "Your Final Project must be approved by an administrator first.",
       statusLabel: programCompleted
-        ? "Completed"
+        ? "Course Completed"
         : projectApproved
           ? input.hasInternshipTrack
             ? `${input.approvedInternshipTasksCount}/${input.totalInternshipTasks} tasks approved`
-            : "Awaiting final sign-off"
-          : "Locked",
-    },
-    {
-      key: "certificate_unlocked",
-      title: "Certificate Unlocked",
-      description: "Official QR-verified completion certificate included at ₹0 extra fee.",
-      lockReason: programCompleted
-        ? null
-        : input.hasInternshipTrack && projectApproved
-          ? remainingTasks > 0
-            ? `Complete ${remainingTasks} remaining internship task${remainingTasks === 1 ? "" : "s"} and await mentor completion approval.`
-            : "Awaiting final mentor completion approval."
-          : "Complete all modules, approved project, and internship requirements first.",
-      statusLabel: certificateIssued
-        ? "Issued"
-        : programCompleted
-          ? "Eligible · Ready"
-          : "Locked",
-    },
-    {
-      key: "certificate_claimed",
-      title: "Certificate Claimed",
-      description: "Claim, preview, verify via QR code, and download your official PDF credential.",
-      lockReason: certificateIssued
-        ? null
-        : programCompleted
-          ? "Claim your certificate in the previous step first."
-          : "Certificate unlocks once program completion is confirmed.",
-      statusLabel: certificateClaimed
-        ? "Claimed & downloaded"
-        : certificateIssued
-          ? "Ready to download"
+            : "Course Completed"
           : "Locked",
     },
   ];
@@ -359,20 +297,20 @@ export function computeUnifiedProgrammeProgression(
 
   const currentActivity =
     completedStepsCount === totalStepsCount
-      ? "Programme completed & certificate claimed"
+      ? "Course Completed"
       : `${currentStep.title} (${currentStep.statusLabel})`;
 
   const nextRequirement = (() => {
     if (completedStepsCount === totalStepsCount) {
-      return "All requirements met. Download or share your verified certificate anytime.";
+      return "Course Completed. All modules, assessments, and project milestones are verified.";
     }
     switch (currentStep.key) {
       case "enrolled":
-        return "Activate your programme enrolment to unlock lessons.";
+        return "Request course assignment from your Flowgrid administrator.";
       case "learning_modules":
         return `Complete ${remainingLessons} remaining lesson${remainingLessons === 1 ? "" : "s"} to unlock the graded quiz.`;
       case "modules_completed":
-        return "Pass the graded module assessment quiz to unlock your practical project.";
+        return "Pass the graded course assessment quiz to unlock your practical project.";
       case "project_unlocked":
         return "Open the Project Assignment section and click Start Project.";
       case "project_submitted":
@@ -383,18 +321,10 @@ export function computeUnifiedProgrammeProgression(
         return "Your project is queued with your mentor. Check back shortly for review feedback.";
       case "program_completed":
         return remainingTasks > 0
-          ? `Submit & get approval on ${remainingTasks} internship task${remainingTasks === 1 ? "" : "s"} to earn final mentor completion.`
-          : "All internship tasks are approved — awaiting final mentor completion confirmation.";
-      case "certificate_unlocked":
-        return "Click Claim Included Certificate to generate your official QR-verified credential (₹0 extra).";
-      case "certificate_claimed":
-        return "Download your official PDF certificate or share your QR verification link.";
+          ? `Submit & get approval on ${remainingTasks} sprint task${remainingTasks === 1 ? "" : "s"} for final course completion.`
+          : "All sprint tasks are approved — awaiting final mentor completion confirmation.";
     }
   })();
-
-  const certificateLockReason = programCompleted
-    ? null
-    : steps[7].lockReason ?? "Complete all preceding steps to unlock your certificate.";
 
   return {
     steps,
@@ -411,8 +341,6 @@ export function computeUnifiedProgrammeProgression(
     projectLockReason: projectAccess.reason,
     canSubmitInternshipTasks: taskAccess.allowed,
     internshipTaskLockReason: taskAccess.reason,
-    certificateState,
-    certificateLockReason,
     allModulesAndQuizDone,
     projectApproved,
     internshipTasksApproved,

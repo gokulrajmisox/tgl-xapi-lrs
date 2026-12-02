@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, CheckCircle2, Palette, Shield, UserCheck } from "lucide-react";
+import Link from "next/link";
+import { Camera, CheckCircle2, KeyRound, Palette, Shield, UserCheck } from "lucide-react";
 import { useFirebaseAuth } from "@/components/firebase-provider";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -51,7 +52,7 @@ export function ProfileClient({
     e.preventDefault();
     const trimmed = fullName.trim();
     if (trimmed.length < 2) {
-      setError("Enter your full name (at least 2 characters) for certificates.");
+      setError("Enter your full name (at least 2 characters).");
       return;
     }
     setSaving(true);
@@ -77,7 +78,7 @@ export function ProfileClient({
         return;
       }
       setFullName(data.fullName ?? trimmed);
-      setNotice("Verified profile name updated. All future and active certificate previews reflect this name.");
+      setNotice("Flowgrid profile name updated.");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to save profile.");
@@ -121,13 +122,13 @@ export function ProfileClient({
         <div className="flex items-start justify-between gap-4 border-b border-border pb-5">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-accent">
-              Learner Identity
+              Flowgrid Member Identity
             </p>
             <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.03em] text-foreground">
-              Verified profile &amp; certificate name
+              Profile &amp; display name
             </h2>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              Your verified full name appears directly on your official Internship Completion Certificate and public verification page.
+              Your display name appears across your Creative Web Development dashboard and Final Project review queue.
             </p>
           </div>
           <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-accent/12 text-accent">
@@ -147,11 +148,11 @@ export function ProfileClient({
                 />
               ) : (
                 <span className="grid size-11 place-items-center rounded-full bg-accent/12 text-xs font-semibold text-accent">
-                  {(fullName || "TG")
+                  {(fullName || "FG")
                     .split(/\s+/)
                     .slice(0, 2)
                     .map((part) => part[0]?.toUpperCase() ?? "")
-                    .join("") || "TG"}
+                    .join("") || "FG"}
                 </span>
               )}
               <div>
@@ -173,12 +174,12 @@ export function ProfileClient({
           </div>
 
           <label className="block text-xs font-medium text-foreground">
-            Verified full name
+            Full name
             <input
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Enter your legal or preferred certificate name"
+              placeholder="Enter your full name"
               className="mt-2 h-11 w-full rounded-xl border border-border bg-input px-3.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
             />
           </label>
@@ -243,6 +244,23 @@ export function ProfileClient({
           </p>
           <div className="mt-4">
             <ThemeSwitcher variant="segmented" />
+          </div>
+        </section>
+        <section className="tgl-glass rounded-3xl p-6 sm:p-7">
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-foreground">
+            <KeyRound size={16} className="text-accent" aria-hidden="true" />
+            <span>Account Security</span>
+          </div>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            Update your Flowgrid Learning password anytime. Your account is provisioned privately by your Flowgrid administrator.
+          </p>
+          <div className="mt-4">
+            <Link
+              href="/auth/change-password"
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:border-foreground/30"
+            >
+              Change password
+            </Link>
           </div>
         </section>
       </aside>

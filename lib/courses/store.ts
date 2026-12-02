@@ -7,6 +7,8 @@ import {
 } from "@/lib/firebase/server";
 import {
   DEFAULT_COMPLETION_REQUIREMENTS,
+  DEFAULT_COURSE_ID,
+  DEFAULT_PROJECT_SLUG,
   SEED_COURSES,
   type CourseDefinition,
   type CourseLesson,
@@ -22,8 +24,13 @@ import {
 import { validateCoursePricePaise } from "./pricing";
 import { getProjectStatusForUser } from "@/lib/learning-workspace-store";
 
-export type CourseEnrollmentStatus = "active" | "refunded";
+export type CourseEnrollmentStatus = "active" | "refunded" | "revoked";
 export type LessonProgressStatus = "not_started" | "in_progress" | "completed";
+
+export type RecentLessonVisitRecord = {
+  lessonId: string;
+  visitedAt: string;
+};
 
 export type ModuleQuizAttemptRecord = {
   moduleId: string;
@@ -47,6 +54,15 @@ export type KnowledgeCheckResultRecord = {
   explanation?: string;
 };
 
+export type LessonQuizAttemptRecord = {
+  lessonId: string;
+  scorePercent: number;
+  passed: boolean;
+  answers: Record<string, number>;
+  attemptedAt: string;
+  explanations?: Record<string, string>;
+};
+
 export type CourseEnrollmentRecord = {
   id: string;
   userId: string;
@@ -56,8 +72,11 @@ export type CourseEnrollmentRecord = {
   enrolledAt: string;
   updatedAt: string;
   lastVisitedLessonId?: string | null;
+  recentLessonVisits?: RecentLessonVisitRecord[];
   exerciseCompletions?: Record<string, LessonExerciseCompletionRecord>;
   knowledgeCheckResults?: Record<string, KnowledgeCheckResultRecord>;
+  lessonQuizAttempts?: Record<string, LessonQuizAttemptRecord>;
+  videoProgressSeconds?: Record<string, number>;
   moduleQuizAttempts?: Record<string, ModuleQuizAttemptRecord>;
 };
 
@@ -151,6 +170,7 @@ export type PublicCourseSummary = {
   passedModuleQuizCount: number;
   totalModuleQuizCount: number;
   lastVisitedLessonId: string | null;
+  recentLessonVisits: RecentLessonVisitRecord[];
   quizPassed: boolean;
   quizScorePercent: number | null;
 };
@@ -200,12 +220,19 @@ export type SanitizedQuizForStudent = {
   }>;
 };
 
-export type SanitizedCourseLesson = Omit<CourseLesson, "knowledgeCheck"> & {
+export type SanitizedCourseLesson = Omit<CourseLesson, "knowledgeCheck" | "lessonQuiz"> & {
   knowledgeCheck?: {
     question: string;
     options: string[];
     explanation?: string;
   };
+  lessonQuiz?: Array<{
+    id: string;
+    prompt: string;
+    options: string[];
+    questionType?: "conceptual" | "code" | "scenario";
+    explanation?: string;
+  }>;
 };
 
 export type SanitizedCourseModule = Omit<CourseModule, "lessons" | "moduleQuiz"> & {
@@ -224,6 +251,8 @@ export type UnlockedCourseDetailResponse = {
   lastVisitedLessonId: string | null;
   exerciseCompletions: Record<string, LessonExerciseCompletionRecord>;
   knowledgeCheckResults: Record<string, KnowledgeCheckResultRecord>;
+  lessonQuizAttempts: Record<string, LessonQuizAttemptRecord>;
+  videoProgressSeconds: Record<string, number>;
   moduleQuizAttempts: Record<string, ModuleQuizAttemptRecord>;
   announcements: CourseAnnouncement[];
   assignments: CourseAssignment[];
@@ -260,36 +289,11 @@ const globalCourses = globalThis as unknown as {
 };
 
 function createSeedCoursesStore(): CoursesMemoryStore {
-  const now = "2026-11-11T10:00:00.000Z";
   return {
     courses: structuredClone(SEED_COURSES),
     extrasBySlug: {},
-    enrollments: [
-      {
-        id: "enr-seed-python-1",
-        userId: DEMO_STUDENT_ID,
-        courseId: "course-python-systems",
-        paymentId: "pay-seed-python-001",
-        status: "active",
-        enrolledAt: now,
-        updatedAt: now,
-        lastVisitedLessonId: "les-py-1-video",
-        exerciseCompletions: {},
-        knowledgeCheckResults: {},
-        moduleQuizAttempts: {},
-      },
-    ],
-    lessonProgress: [
-      {
-        userId: DEMO_STUDENT_ID,
-        courseId: "course-python-systems",
-        lessonId: "les-py-1-note",
-        status: "completed",
-        readingProgressPercent: 100,
-        completedAt: now,
-        updatedAt: now,
-      },
-    ],
+    enrollments: [],
+    lessonProgress: [],
     assignmentSubmissions: [],
     quizAttempts: [],
   };
@@ -401,7 +405,7 @@ export function summarizeCourse(
         ? course.completionRequirements
         : DEFAULT_COMPLETION_REQUIREMENTS,
     includedCertificateTitle:
-      course.includedCertificateTitle ?? `${course.linkedInternshipTitle} Completion Certificate`,
+      course.includedCertificateTitle ?? "Flowgrid Track Completion",
     certificateIncluded: true,
     internshipDisclosure: course.internshipDisclosure,
     isPublished: course.isPublished,
@@ -419,6 +423,7 @@ export function summarizeCourse(
     passedModuleQuizCount,
     totalModuleQuizCount,
     lastVisitedLessonId: enrolled ? enrollmentRecord?.lastVisitedLessonId ?? null : null,
+    recentLessonVisits: enrolled ? enrollmentRecord?.recentLessonVisits ?? [] : [],
     progressPercent:
       enrolled && totalLessons > 0
         ? Math.round((completedLessons / totalLessons) * 100)
@@ -437,48 +442,60 @@ export async function listAllCoursesRaw(includeUnpublished = false): Promise<Cou
     try {
       const db = getAdminFirestore();
       if (db) {
-        const snap = await db.collection("courses").get();
-        if (!snap.empty) {
-          const rows = snap.docs
-            .map((docSnap) => docSnap.data() as Record<string, unknown>)
-            .filter((row) => includeUnpublished || Boolean(row.isPublished))
-            .map((row) => ({
-              id: String(row.id ?? ""),
-              slug: String(row.slug ?? ""),
-              title: String(row.title ?? ""),
-              subtitle: String(row.subtitle ?? ""),
-              category: (row.category as CourseDefinition["category"]) ?? "Web Development",
-              level: String(row.level ?? "Applied"),
-              pricePaise: Number(row.pricePaise ?? 49900),
-              currency: "INR" as const,
-              estimatedHours: Number(row.estimatedHours ?? 12),
-              mentorName: String(row.mentorName ?? "Mentor"),
-              mentorRole: String(row.mentorRole ?? "Instructor"),
-              prerequisites: Array.isArray(row.prerequisites) ? (row.prerequisites as string[]) : [],
-              outcomes: Array.isArray(row.outcomes) ? (row.outcomes as string[]) : [],
-              includes: Array.isArray(row.includes) ? (row.includes as string[]) : [],
-              linkedInternshipSlug: String(row.linkedInternshipSlug ?? ""),
-              linkedInternshipTitle: String(row.linkedInternshipTitle ?? ""),
-              internshipDurationWeeks: Number(row.internshipDurationWeeks ?? 8),
-              completionRequirements: Array.isArray(row.completionRequirements)
-                ? (row.completionRequirements as string[])
-                : undefined,
-              includedCertificateTitle:
-                typeof row.includedCertificateTitle === "string"
-                  ? row.includedCertificateTitle
+        const docSnap = await db.collection("courses").doc(DEFAULT_COURSE_ID).get();
+        if (docSnap.exists) {
+          const row = docSnap.data() as Record<string, unknown>;
+          if (includeUnpublished || Boolean(row.isPublished)) {
+            const seed = SEED_COURSES[0];
+            return [
+              {
+                id: DEFAULT_COURSE_ID,
+                slug: String(row.slug ?? seed.slug),
+                title: String(row.title ?? seed.title),
+                subtitle: String(row.subtitle ?? seed.subtitle),
+                category: (row.category as CourseDefinition["category"]) ?? "Creative Web",
+                level: String(row.level ?? seed.level),
+                pricePaise: 0,
+                currency: "INR" as const,
+                estimatedHours: Number(row.estimatedHours ?? seed.estimatedHours),
+                mentorName: String(row.mentorName ?? seed.mentorName),
+                mentorRole: String(row.mentorRole ?? seed.mentorRole),
+                prerequisites: Array.isArray(row.prerequisites)
+                  ? (row.prerequisites as string[])
+                  : seed.prerequisites,
+                outcomes: Array.isArray(row.outcomes)
+                  ? (row.outcomes as string[])
+                  : seed.outcomes,
+                includes: Array.isArray(row.includes)
+                  ? (row.includes as string[])
+                  : seed.includes,
+                linkedInternshipSlug: String(row.linkedInternshipSlug ?? ""),
+                linkedInternshipTitle: String(row.linkedInternshipTitle ?? seed.linkedInternshipTitle),
+                internshipDurationWeeks: Number(row.internshipDurationWeeks ?? 8),
+                completionRequirements: Array.isArray(row.completionRequirements)
+                  ? (row.completionRequirements as string[])
+                  : DEFAULT_COMPLETION_REQUIREMENTS,
+                includedCertificateTitle:
+                  typeof row.includedCertificateTitle === "string"
+                    ? row.includedCertificateTitle
+                    : "Flowgrid Track Completion",
+                internshipDisclosure: String(row.internshipDisclosure ?? seed.internshipDisclosure),
+                isPublished: Boolean(row.isPublished ?? true),
+                contentStatus:
+                  (row.contentStatus as "draft" | "published" | undefined) ?? "published",
+                modules:
+                  Array.isArray(row.modules) && row.modules.length > 0
+                    ? (row.modules as CourseModule[])
+                    : seed.modules,
+                draftModules: Array.isArray(row.draftModules)
+                  ? (row.draftModules as CourseModule[])
                   : undefined,
-              internshipDisclosure: String(row.internshipDisclosure ?? ""),
-              isPublished: Boolean(row.isPublished),
-              contentStatus:
-                (row.contentStatus as "draft" | "published" | undefined) ?? "published",
-              modules: Array.isArray(row.modules) ? (row.modules as CourseModule[]) : [],
-              draftModules: Array.isArray(row.draftModules)
-                ? (row.draftModules as CourseModule[])
-                : undefined,
-              project: row.project as CourseProjectDefinition,
-            }));
-          if (rows.length > 0) {
-            return rows;
+                project:
+                  row.project && typeof row.project === "object"
+                    ? (row.project as CourseProjectDefinition)
+                    : seed.project,
+              },
+            ];
           }
         }
       }
@@ -486,7 +503,7 @@ export async function listAllCoursesRaw(includeUnpublished = false): Promise<Cou
       // Fallback to in-memory seed catalog when Firestore collection is not seeded yet
     }
   }
-  const courses = getCoursesMemoryStore().courses;
+  const courses = getCoursesMemoryStore().courses.filter((c) => c.id === DEFAULT_COURSE_ID);
   return includeUnpublished ? [...courses] : courses.filter((c) => c.isPublished);
 }
 
@@ -542,12 +559,20 @@ export async function listUserCourseEnrollments(
               enrolledAt: String(r.enrolledAt ?? new Date().toISOString()),
               updatedAt: String(r.updatedAt ?? new Date().toISOString()),
               lastVisitedLessonId: (r.lastVisitedLessonId as string | null) ?? null,
+              recentLessonVisits: Array.isArray(r.recentLessonVisits)
+                ? (r.recentLessonVisits as RecentLessonVisitRecord[])
+                : [],
               exerciseCompletions:
                 (r.exerciseCompletions as Record<string, LessonExerciseCompletionRecord> | undefined) ??
                 {},
               knowledgeCheckResults:
                 (r.knowledgeCheckResults as Record<string, KnowledgeCheckResultRecord> | undefined) ??
                 {},
+              lessonQuizAttempts:
+                (r.lessonQuizAttempts as Record<string, LessonQuizAttemptRecord> | undefined) ??
+                {},
+              videoProgressSeconds:
+                (r.videoProgressSeconds as Record<string, number> | undefined) ?? {},
               moduleQuizAttempts:
                 (r.moduleQuizAttempts as Record<string, ModuleQuizAttemptRecord> | undefined) ??
                 {},
@@ -781,6 +806,7 @@ export async function listCoursesCatalog(
 function sanitizeModulesForStudent(
   modules: CourseModule[],
   knowledgeResults: Record<string, KnowledgeCheckResultRecord>,
+  lessonQuizAttempts: Record<string, LessonQuizAttemptRecord>,
   moduleAttempts: Record<string, ModuleQuizAttemptRecord>,
 ): SanitizedCourseModule[] {
   return modules.map((mod) => {
@@ -801,8 +827,9 @@ function sanitizeModulesForStudent(
       : undefined;
 
     const lessons: SanitizedCourseLesson[] = mod.lessons.map((lesson) => {
-      const { knowledgeCheck, ...restLesson } = lesson;
+      const { knowledgeCheck, lessonQuiz, ...restLesson } = lesson;
       const attemptedCheck = knowledgeResults[lesson.id];
+      const attemptedLessonQuiz = lessonQuizAttempts[lesson.id];
       return {
         ...restLesson,
         ...(knowledgeCheck
@@ -812,6 +839,17 @@ function sanitizeModulesForStudent(
                 options: knowledgeCheck.options,
                 ...(attemptedCheck ? { explanation: knowledgeCheck.explanation } : {}),
               },
+            }
+          : {}),
+        ...(lessonQuiz && lessonQuiz.length > 0
+          ? {
+              lessonQuiz: lessonQuiz.map((q) => ({
+                id: q.id,
+                prompt: q.prompt,
+                options: q.options,
+                questionType: q.questionType,
+                ...(attemptedLessonQuiz ? { explanation: q.explanation } : {}),
+              })),
             }
           : {}),
       };
@@ -904,6 +942,8 @@ export async function getCourseDetailForActor(params: {
   const includeDrafts = Boolean(params.bypassLockForAdmin && params.previewDraft);
   const rawModules = getPublishedModules(course, includeDrafts);
   const knowledgeResults = enrollmentRecord?.knowledgeCheckResults ?? {};
+  const lessonQuizAttempts = enrollmentRecord?.lessonQuizAttempts ?? {};
+  const videoProgressSeconds = enrollmentRecord?.videoProgressSeconds ?? {};
   const moduleAttempts = enrollmentRecord?.moduleQuizAttempts ?? {};
 
   return {
@@ -911,12 +951,19 @@ export async function getCourseDetailForActor(params: {
     enrolled: true,
     isPreviewMode: includeDrafts,
     course: summary,
-    modules: sanitizeModulesForStudent(rawModules, knowledgeResults, moduleAttempts),
+    modules: sanitizeModulesForStudent(
+      rawModules,
+      knowledgeResults,
+      lessonQuizAttempts,
+      moduleAttempts,
+    ),
     project: course.project,
     lessonProgress: progressMap,
     lastVisitedLessonId: enrollmentRecord?.lastVisitedLessonId ?? null,
     exerciseCompletions: enrollmentRecord?.exerciseCompletions ?? {},
     knowledgeCheckResults: knowledgeResults,
+    lessonQuizAttempts,
+    videoProgressSeconds,
     moduleQuizAttempts: moduleAttempts,
     announcements: extras.announcements,
     assignments: extras.assignments,
@@ -950,6 +997,8 @@ export async function activateCourseEnrollment(params: {
     lastVisitedLessonId: null,
     exerciseCompletions: {},
     knowledgeCheckResults: {},
+    lessonQuizAttempts: {},
+    videoProgressSeconds: {},
     moduleQuizAttempts: {},
   };
 
@@ -979,6 +1028,48 @@ export async function activateCourseEnrollment(params: {
   return record;
 }
 
+export async function syncInternCourseAssignments(params: {
+  userId: string;
+  assignedCourseIds: string[];
+  isActive?: boolean;
+}): Promise<void> {
+  const isActive = params.isActive !== false;
+  const targetSet = new Set(params.assignedCourseIds.map((c) => c.trim()).filter(Boolean));
+  const now = new Date().toISOString();
+  const existing = await listUserCourseEnrollments(params.userId);
+  const existingIds = new Set(existing.map((e) => e.courseId));
+
+  for (const courseId of targetSet) {
+    if (isActive) {
+      await activateCourseEnrollment({
+        userId: params.userId,
+        courseId,
+        paymentId: "admin_assigned",
+      });
+    } else {
+      await revokeCourseEnrollment({ userId: params.userId, courseId });
+    }
+  }
+
+  for (const prevId of existingIds) {
+    if (!targetSet.has(prevId) || !isActive) {
+      await revokeCourseEnrollment({ userId: params.userId, courseId: prevId });
+    }
+  }
+
+  const store = getCoursesMemoryStore();
+  for (const row of store.enrollments) {
+    if (row.userId !== params.userId) continue;
+    if (isActive && targetSet.has(row.courseId)) {
+      row.status = "active";
+      row.updatedAt = now;
+    } else {
+      row.status = "revoked";
+      row.updatedAt = now;
+    }
+  }
+}
+
 export async function revokeCourseEnrollment(params: {
   userId: string;
   courseId: string;
@@ -991,7 +1082,7 @@ export async function revokeCourseEnrollment(params: {
         await db
           .collection("enrollments")
           .doc(`${params.userId}__${params.courseId}`)
-          .set({ status: "refunded", updatedAt: now }, { merge: true });
+          .set({ status: "revoked", updatedAt: now }, { merge: true });
       }
     } catch {
       // Fallback
@@ -1002,9 +1093,18 @@ export async function revokeCourseEnrollment(params: {
     (e) => e.userId === params.userId && e.courseId === params.courseId,
   );
   if (existing) {
-    existing.status = "refunded";
+    existing.status = "revoked";
     existing.updatedAt = now;
   }
+}
+
+function mergeRecentLessonVisit(
+  current: RecentLessonVisitRecord[] | undefined,
+  lessonId: string,
+  visitedAt: string,
+): RecentLessonVisitRecord[] {
+  const filtered = (current ?? []).filter((item) => item.lessonId !== lessonId);
+  return [{ lessonId, visitedAt }, ...filtered].slice(0, 8);
 }
 
 async function persistEnrollmentActivityPatch(
@@ -1012,8 +1112,11 @@ async function persistEnrollmentActivityPatch(
   courseId: string,
   patch: Partial<{
     lastVisitedLessonId: string;
+    recentLessonVisits: RecentLessonVisitRecord[];
     exerciseCompletions: Record<string, LessonExerciseCompletionRecord>;
     knowledgeCheckResults: Record<string, KnowledgeCheckResultRecord>;
+    lessonQuizAttempts: Record<string, LessonQuizAttemptRecord>;
+    videoProgressSeconds: Record<string, number>;
     moduleQuizAttempts: Record<string, ModuleQuizAttemptRecord>;
   }>,
 ) {
@@ -1024,8 +1127,11 @@ async function persistEnrollmentActivityPatch(
   );
   if (mem) {
     if (patch.lastVisitedLessonId !== undefined) mem.lastVisitedLessonId = patch.lastVisitedLessonId;
+    if (patch.recentLessonVisits) mem.recentLessonVisits = patch.recentLessonVisits;
     if (patch.exerciseCompletions) mem.exerciseCompletions = patch.exerciseCompletions;
     if (patch.knowledgeCheckResults) mem.knowledgeCheckResults = patch.knowledgeCheckResults;
+    if (patch.lessonQuizAttempts) mem.lessonQuizAttempts = patch.lessonQuizAttempts;
+    if (patch.videoProgressSeconds) mem.videoProgressSeconds = patch.videoProgressSeconds;
     if (patch.moduleQuizAttempts) mem.moduleQuizAttempts = patch.moduleQuizAttempts;
     mem.updatedAt = now;
   }
@@ -1049,19 +1155,25 @@ export async function recordLastVisitedLesson(params: {
   userId: string;
   courseSlug: string;
   lessonId: string;
-}): Promise<{ lastVisitedLessonId?: string; error?: string; statusCode?: number }> {
+}): Promise<{ lastVisitedLessonId?: string; recentLessonVisits?: RecentLessonVisitRecord[]; error?: string; statusCode?: number }> {
   const course = await findCourseByIdOrSlug(params.courseSlug);
   if (!course) return { error: "Course not found.", statusCode: 404 };
   const active = await getActiveEnrollmentRecord(params.userId, course.id);
-  if (!active) return { error: "Course enrollment required.", statusCode: 403 };
+  if (!active) return { error: "Course assignment required.", statusCode: 403 };
 
   const exists = course.modules.some((m) => m.lessons.some((l) => l.id === params.lessonId));
   if (!exists) return { error: "Lesson not found in this course.", statusCode: 404 };
 
+  const recentLessonVisits = mergeRecentLessonVisit(
+    active.recentLessonVisits,
+    params.lessonId,
+    new Date().toISOString(),
+  );
   await persistEnrollmentActivityPatch(params.userId, course.id, {
     lastVisitedLessonId: params.lessonId,
+    recentLessonVisits,
   });
-  return { lastVisitedLessonId: params.lessonId };
+  return { lastVisitedLessonId: params.lessonId, recentLessonVisits };
 }
 
 export async function updateCourseLessonProgress(params: {
@@ -1082,11 +1194,43 @@ export async function updateCourseLessonProgress(params: {
     };
   }
 
-  const lessonExists = course.modules.some((m) =>
-    m.lessons.some((l) => l.id === params.lessonId),
-  );
-  if (!lessonExists) {
+  const targetLesson = course.modules
+    .flatMap((m) => m.lessons)
+    .find((l) => l.id === params.lessonId);
+  if (!targetLesson) {
     return { error: "Lesson not found in this course.", statusCode: 404 };
+  }
+
+  if (params.status === "completed") {
+    const requiresExercise = Boolean(targetLesson.practicalExercise);
+    const exerciseDone = Boolean(
+      enrollmentRecord.exerciseCompletions?.[targetLesson.id],
+    );
+    const hasQuizOrCheck =
+      Boolean(targetLesson.lessonQuiz && targetLesson.lessonQuiz.length > 0) ||
+      Boolean(targetLesson.knowledgeCheck);
+    const passedLessonQuiz = Boolean(
+      enrollmentRecord.lessonQuizAttempts?.[targetLesson.id]?.passed,
+    );
+    const passedKnowledgeCheck = Boolean(
+      enrollmentRecord.knowledgeCheckResults?.[targetLesson.id]?.passed,
+    );
+
+    if (requiresExercise && !exerciseDone) {
+      return {
+        error:
+          "Complete this lesson's practical exercise before marking the lesson complete.",
+        statusCode: 400,
+      };
+    }
+
+    if (hasQuizOrCheck && !passedLessonQuiz && !passedKnowledgeCheck) {
+      return {
+        error:
+          "Pass the lesson quiz or knowledge check before marking this lesson complete.",
+        statusCode: 400,
+      };
+    }
   }
 
   const now = new Date().toISOString();
@@ -1145,8 +1289,14 @@ export async function updateCourseLessonProgress(params: {
     });
   }
 
+  const recentLessonVisits = mergeRecentLessonVisit(
+    enrollmentRecord.recentLessonVisits,
+    params.lessonId,
+    now,
+  );
   await persistEnrollmentActivityPatch(params.userId, course.id, {
     lastVisitedLessonId: params.lessonId,
+    recentLessonVisits,
   });
 
   const [progressMap, quizAttempt, refreshedEnrollment] = await Promise.all([
@@ -1253,6 +1403,88 @@ export async function submitLessonKnowledgeCheck(params: {
   return {
     result,
     knowledgeCheckResults: next,
+  };
+}
+
+export async function submitLessonQuiz(params: {
+  userId: string;
+  courseSlug: string;
+  lessonId: string;
+  answers: Record<string, number>;
+}) {
+  const course = await findCourseByIdOrSlug(params.courseSlug);
+  if (!course) return { error: "Course not found.", statusCode: 404 };
+  const enrollmentRecord = await getActiveEnrollmentRecord(params.userId, course.id);
+  if (!enrollmentRecord) {
+    return { error: "Course enrollment required before taking the lesson quiz.", statusCode: 403 };
+  }
+
+  const lesson = course.modules.flatMap((m) => m.lessons).find((l) => l.id === params.lessonId);
+  if (!lesson || !lesson.lessonQuiz || lesson.lessonQuiz.length === 0) {
+    return { error: "Lesson quiz not configured for this lesson.", statusCode: 404 };
+  }
+
+  let correct = 0;
+  for (const q of lesson.lessonQuiz) {
+    if (params.answers[q.id] === q.correctIndex) correct += 1;
+  }
+  const scorePercent = Math.round((correct / lesson.lessonQuiz.length) * 100);
+  const passed = scorePercent >= 70;
+  const explanations = Object.fromEntries(
+    lesson.lessonQuiz.map((q) => [q.id, q.explanation]),
+  );
+
+  const attempt: LessonQuizAttemptRecord = {
+    lessonId: params.lessonId,
+    scorePercent,
+    passed,
+    answers: params.answers,
+    attemptedAt: new Date().toISOString(),
+    explanations,
+  };
+
+  const nextAttempts = {
+    ...(enrollmentRecord.lessonQuizAttempts ?? {}),
+    [params.lessonId]: attempt,
+  };
+
+  await persistEnrollmentActivityPatch(params.userId, course.id, {
+    lessonQuizAttempts: nextAttempts,
+    lastVisitedLessonId: params.lessonId,
+  });
+
+  return {
+    attempt,
+    lessonQuizAttempts: nextAttempts,
+    explanations,
+  };
+}
+
+export async function saveLessonVideoProgress(params: {
+  userId: string;
+  courseSlug: string;
+  lessonId: string;
+  seconds: number;
+}) {
+  const course = await findCourseByIdOrSlug(params.courseSlug);
+  if (!course) return { error: "Course not found.", statusCode: 404 };
+  const enrollmentRecord = await getActiveEnrollmentRecord(params.userId, course.id);
+  if (!enrollmentRecord) {
+    return { error: "Course enrollment required.", statusCode: 403 };
+  }
+
+  const sanitizedSeconds = Math.max(0, Math.min(86400, Math.round(params.seconds)));
+  const nextProgress = {
+    ...(enrollmentRecord.videoProgressSeconds ?? {}),
+    [params.lessonId]: sanitizedSeconds,
+  };
+
+  await persistEnrollmentActivityPatch(params.userId, course.id, {
+    videoProgressSeconds: nextProgress,
+  });
+
+  return {
+    videoProgressSeconds: nextProgress,
   };
 }
 
@@ -1471,7 +1703,7 @@ export async function submitCourseQuiz(params: {
 
 export async function updateCourseAdminConfig(params: {
   courseId: string;
-  pricePaise: number;
+  pricePaise?: number;
   isPublished?: boolean;
   subtitle?: string;
   projectTitle?: string;
@@ -1484,15 +1716,18 @@ export async function updateCourseAdminConfig(params: {
   newAnnouncementBody?: string;
   mentorAuthorName?: string;
 }): Promise<{ course?: CourseDefinition; error?: string }> {
-  const check = validateCoursePricePaise(params.pricePaise);
-  if (!check.valid) return { error: check.error };
-
   await listAllCoursesRaw(true);
   const store = getCoursesMemoryStore();
   const existing = store.courses.find((c) => c.id === params.courseId);
-  if (!existing) return { error: "Programme not found." };
+  if (!existing) return { error: "Course not found." };
 
-  existing.pricePaise = params.pricePaise;
+  if (typeof params.pricePaise === "number" && Number.isInteger(params.pricePaise) && params.pricePaise >= 0) {
+    if (params.pricePaise > 0) {
+      const check = validateCoursePricePaise(params.pricePaise);
+      if (!check.valid) return { error: check.error };
+    }
+    existing.pricePaise = params.pricePaise;
+  }
   if (typeof params.isPublished === "boolean") {
     existing.isPublished = params.isPublished;
   }
@@ -1581,7 +1816,7 @@ export async function createAdminCourse(params: {
   subtitle: string;
   category: CourseDefinition["category"];
   level: string;
-  pricePaise: number;
+  pricePaise?: number;
   estimatedHours: number;
   mentorName: string;
   mentorRole: string;
@@ -1591,15 +1826,17 @@ export async function createAdminCourse(params: {
   projectTitle: string;
   projectSummary: string;
 }): Promise<{ course?: CourseDefinition; error?: string }> {
-  const check = validateCoursePricePaise(params.pricePaise);
-  if (!check.valid) return { error: check.error };
+  const normalizedPrice =
+    typeof params.pricePaise === "number" && Number.isInteger(params.pricePaise) && params.pricePaise >= 0
+      ? params.pricePaise
+      : 0;
 
   const slug = params.title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
   const id = `course-${slug.slice(0, 24)}-${Date.now().toString(36)}`;
-  const projectSlug = "accessible-learning-portfolio";
+  const projectSlug = DEFAULT_PROJECT_SLUG;
 
   const created: CourseDefinition = {
     id,
@@ -1608,7 +1845,7 @@ export async function createAdminCourse(params: {
     subtitle: params.subtitle.trim(),
     category: params.category,
     level: params.level.trim() || "Applied",
-    pricePaise: params.pricePaise,
+    pricePaise: normalizedPrice,
     currency: "INR",
     estimatedHours: params.estimatedHours,
     mentorName: params.mentorName.trim(),
@@ -1623,17 +1860,16 @@ export async function createAdminCourse(params: {
     ],
     includes: [
       "Structured written study notes and reference documentation",
-      "Interactive graded programme quiz and practical assignments",
+      "Interactive graded course quizzes and practical assignments",
       `Linked capstone project (${params.projectTitle}) with mentor feedback`,
-      `Included ${params.linkedInternshipTitle} track & official completion certificate (₹0 extra)`,
+      `Assigned Flowgrid ${params.linkedInternshipTitle} track`,
     ],
     linkedInternshipSlug: params.linkedInternshipSlug,
     linkedInternshipTitle: params.linkedInternshipTitle,
     internshipDurationWeeks: 8,
-    includedCertificateTitle: `${params.title.trim()} Completion Certificate`,
     completionRequirements: [...DEFAULT_COMPLETION_REQUIREMENTS],
     internshipDisclosure:
-      "One single Programme Enrolment covers learning modules, assignments, practical project review, linked internship participation, and your official completion certificate at ₹0 extra once approved.",
+      "Internal Flowgrid Learning curriculum including study modules, practical exercises, knowledge checks, quizzes, and capstone project review.",
     isPublished: true,
     contentStatus: "published",
     modules: [

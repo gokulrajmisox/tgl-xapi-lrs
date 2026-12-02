@@ -1,28 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { Mail, Phone } from "lucide-react";
 import { useFirebaseAuth } from "@/components/firebase-provider";
 
-const publicFooterLinks = [
-  { label: "Explore Programmes", href: "/programmes" },
-  { label: "My Learning", href: "/learn" },
-  { label: "Internships", href: "/internships" },
-  { label: "Certificates", href: "/certificates" },
-  { label: "Learning Hub", href: "/learning-hub" },
-  { label: "Profile", href: "/profile" },
-];
+const COURSE_HREF = "/courses/creative-web-development";
 
-const staffFooterLinks = [
-  { label: "Mentor Console", href: "/mentor" },
-  { label: "Admin Console", href: "/admin" },
+const internFooterLinks = [
+  { label: "Dashboard", href: "/learn" },
+  { label: "Creative Web Course", href: COURSE_HREF },
+  { label: "Profile", href: "/profile" },
+  { label: "Update Password", href: "/auth/change-password" },
 ];
 
 export function SiteFooter({ note }: { note?: string }) {
   const { isStaff } = useFirebaseAuth();
   const visibleLinks = isStaff
-    ? [...publicFooterLinks, ...staffFooterLinks]
-    : publicFooterLinks;
+    ? [...internFooterLinks, { label: "Admin Console", href: "/admin" }]
+    : internFooterLinks;
 
   return (
     <footer className="border-t border-border bg-background px-6 py-10 text-muted-foreground md:px-12 lg:px-20">
@@ -30,37 +24,21 @@ export function SiteFooter({ note }: { note?: string }) {
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-start">
           <div className="space-y-3">
             <Link
-              href="/"
-              aria-label="Touch Grass Later home"
+              href="/learn"
+              aria-label="Flowgrid Learning"
               className="inline-flex items-center gap-2.5 text-foreground transition-opacity hover:opacity-80"
             >
-              <span className="grid size-8 shrink-0 place-items-center rounded-full border border-foreground/20 text-[10px] font-semibold tracking-[-0.08em]">
-                TG
+              <span className="grid size-8 shrink-0 place-items-center rounded-full border border-foreground/20 text-[10px] font-semibold tracking-[-0.06em]">
+                FG
               </span>
               <span className="text-xs font-semibold tracking-[0.16em]">
-                TOUCH GRASS LATER
+                FLOWGRID LEARNING
               </span>
             </Link>
             <p className="max-w-sm text-xs leading-5 text-muted-foreground">
               {note ??
-                "Unified online learning, practical projects, guided internship tasks, and included QR-verified completion certificates."}
+                "Internal Creative Web Development Academy exclusively for Flowgrid interns. Learn AI engineering, React, Motion, Spline, Three.js, GSAP, Shaders, and live deployment."}
             </p>
-            <div className="flex flex-wrap items-center gap-4 text-xs">
-              <a
-                href="mailto:support@touchgrasslater.org"
-                className="inline-flex min-h-9 items-center gap-1.5 text-foreground/80 transition-colors hover:text-accent"
-              >
-                <Mail size={13} aria-hidden="true" />
-                <span>support@touchgrasslater.org</span>
-              </a>
-              <a
-                href="tel:+918045681290"
-                className="inline-flex min-h-9 items-center gap-1.5 font-mono tabular-nums text-foreground/80 transition-colors hover:text-accent"
-              >
-                <Phone size={13} aria-hidden="true" />
-                <span>+91 80 4568 1290</span>
-              </a>
-            </div>
           </div>
 
           <nav
@@ -81,9 +59,9 @@ export function SiteFooter({ note }: { note?: string }) {
 
         <div className="flex flex-col justify-between gap-3 border-t border-border pt-5 text-[11px] sm:flex-row sm:items-center">
           <p className="text-muted-foreground">
-            © 2026 Touch Grass Later. All rights reserved.
+            © 2026 Flowgrid Learning. Internal Academy Portal.
           </p>
-          <p className="text-muted-foreground">Learn. Build. Grow.</p>
+          <p className="text-muted-foreground">Creative Web Development</p>
         </div>
       </div>
     </footer>

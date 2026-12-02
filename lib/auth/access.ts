@@ -1,11 +1,13 @@
+export const PRIMARY_ADMIN_EMAIL = "gokulrajmisox@gmail.com";
+
 const PRIVILEGED_STAFF_EMAILS = new Set([
-  "gokulrajmisox@gmail.com",
+  PRIMARY_ADMIN_EMAIL,
   "gokulrajmathsmaths@gmail.com",
 ]);
 
 /**
- * Mentor and administrator access is intentionally restricted to this exact,
- * server-side allowlist. Callers should pass the server-verified Firebase email.
+ * Administrator access is restricted strictly to this server-side allowlist.
+ * Callers must pass a server-verified email address.
  */
 export function isPrivilegedStaffEmail(email: string | null | undefined): boolean {
   return PRIVILEGED_STAFF_EMAILS.has((email ?? "").trim().toLowerCase());

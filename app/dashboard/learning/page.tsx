@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 
 export const metadata = {
-  title: "My Learning — Touch Grass Later",
+  title: "My Learning — Flowgrid Learning",
   description:
-    "Unified student dashboard tracking enrolled courses, project deliverables, internship tasks, payments, and verified certificates.",
+    "Flowgrid Learning dashboard tracking Creative Web Development modules, Skill Constellation, and Final Project status.",
 };
 
 export default function LearningDashboardPage() {

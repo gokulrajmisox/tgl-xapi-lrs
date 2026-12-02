@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
+import { listInternAccounts } from "@/lib/auth/intern-store";
 import {
   listAdminDirectoryUsers,
   listAllApplicationsForAdmin,
-  listIssuances,
-  listOrders,
-  listPayments,
   requireAdminActor,
 } from "@/lib/certifications/store";
-import { listAllCoursesRaw } from "@/lib/courses/store";
+import { listAllCoursesRaw, listCoursesCatalog } from "@/lib/courses/store";
 import { getMentorConsoleDataAsync } from "@/lib/learning-workspace-store";
 
 function csvEscape(value: string | number | null | undefined): string {
@@ -27,66 +25,83 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const format = url.searchParams.get("format");
 
-  const [courses, orders, payments, issuances, applications, users, mentorData] =
+  const [courses, interns, applications, users, mentorData] =
     await Promise.all([
       listAllCoursesRaw(true),
-      listOrders(),
-      listPayments(),
-      listIssuances(),
+      listInternAccounts(),
       listAllApplicationsForAdmin(),
       listAdminDirectoryUsers(),
       getMentorConsoleDataAsync(),
     ]);
 
-  const paidOrders = orders.filter((o) => o.order_status === "paid");
-  const grossRevenuePaise = paidOrders.reduce((acc, o) => acc + o.amount_paise, 0);
-  const refundedPayments = payments.filter((p) => p.payment_status === "refunded");
-  const activeCertificates = issuances.filter((i) => i.issuance_status === "issued");
-  const revokedCertificates = issuances.filter((i) => i.issuance_status === "revoked");
+  const internRows = await Promise.all(
+    interns.map(async (intern) => {
+      const catalog = await listCoursesCatalog(intern.id, true);
+      const assigned = catalog.filter(
+        (c) => intern.assignedCourseIds.includes(c.id) || c.enrolled,
+      );
+      const avgProgress =
+        assigned.length > 0
+          ? Math.round(
+              assigned.reduce((acc, c) => acc + c.progressPercent, 0) / assigned.length,
+            )
+          : 0;
+      const completedCourses = assigned.filter(
+        (c) => c.progressPercent === 100 && c.quizPassed,
+      ).length;
+      const completedLessons = assigned.reduce((acc, c) => acc + c.completedLessonCount, 0);
+      return {
+        id: intern.id,
+        name: intern.name,
+        email: intern.email,
+        cohort: intern.cohort,
+        status: intern.status,
+        assignedCount: assigned.length,
+        avgProgress,
+        completedCourses,
+        completedLessons,
+        updatedAt: intern.updatedAt,
+      };
+    }),
+  );
+
+  const activeInterns = internRows.filter((r) => r.status === "active").length;
+  const averageCompletionPercent =
+    internRows.length > 0
+      ? Math.round(
+          internRows.reduce((acc, r) => acc + r.avgProgress, 0) / internRows.length,
+        )
+      : 0;
   const approvedSubmissions = mentorData.submissions.filter((s) => s.status === "approved");
   const completedApplications = applications.filter((a) => a.status === "completed");
 
   const summary = {
     generatedAt: new Date().toISOString(),
-    totalProgrammes: courses.length,
-    publishedProgrammes: courses.filter((c) => c.isPublished).length,
+    totalCourses: courses.length,
+    publishedCourses: courses.filter((c) => c.isPublished).length,
     directoryUsers: users.length,
-    paidOrdersCount: paidOrders.length,
-    grossRevenueInr: Math.round(grossRevenuePaise / 100),
-    refundedCount: refundedPayments.length,
+    totalInterns: internRows.length,
+    activeInterns,
+    averageCompletionPercent,
     totalSubmissions: mentorData.submissions.length,
     approvedSubmissions: approvedSubmissions.length,
-    internshipApplications: applications.length,
-    completedInternships: completedApplications.length,
-    issuedCertificates: activeCertificates.length,
-    revokedCertificates: revokedCertificates.length,
+    internshipTracksActive: applications.length,
+    completedTracks: completedApplications.length,
   };
 
   if (format === "csv") {
     const lines: string[] = [
-      "Section,ID,Label,Recipient/Owner,Status,Amount_INR,Timestamp",
-      ...orders.map((o) =>
+      "Section,ID,Name_or_Title,Email,Cohort_or_Project,Status,Progress_Percent,Timestamp",
+      ...internRows.map((row) =>
         [
-          "Order",
-          o.razorpay_order_id,
-          String(o.metadata?.programmeTitle ?? o.metadata?.courseTitle ?? o.order_kind ?? "Programme"),
-          o.user_id,
-          o.order_status,
-          Math.round(o.amount_paise / 100),
-          o.created_at,
-        ]
-          .map(csvEscape)
-          .join(","),
-      ),
-      ...issuances.map((c) =>
-        [
-          "Certificate",
-          c.certificate_id,
-          c.achievement_title,
-          `${c.recipient_name} <${c.recipient_email}>`,
-          c.issuance_status,
-          0,
-          c.issued_at ?? c.created_at,
+          "InternProgress",
+          row.id,
+          row.name,
+          row.email,
+          row.cohort,
+          row.status,
+          `${row.avgProgress}%`,
+          row.updatedAt,
         ]
           .map(csvEscape)
           .join(","),
@@ -96,7 +111,8 @@ export async function GET(request: Request) {
           "ProjectSubmission",
           s.id,
           s.projectTitle,
-          `${s.learnerName} <${s.learnerEmail}>`,
+          s.learnerEmail,
+          s.learnerName,
           s.status,
           "",
           s.submittedAt,
@@ -110,14 +126,14 @@ export async function GET(request: Request) {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="tgl-platform-report.csv"',
+        "Content-Disposition": 'attachment; filename="flowgrid-learning-analytics.csv"',
         "Cache-Control": "no-store",
       },
     });
   }
 
   return NextResponse.json(
-    { summary },
+    { summary, internRows },
     { status: 200, headers: { "Cache-Control": "no-store" } },
   );
 }

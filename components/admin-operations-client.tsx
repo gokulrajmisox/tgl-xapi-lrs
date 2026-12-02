@@ -1,123 +1,143 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, Layers3, PencilLine, Plus, Users } from "lucide-react";
-import { AdminCertificationsPanel } from "@/components/admin-certifications-panel";
+import {
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Eye,
+  FolderGit2,
+  KeyRound,
+  Layers3,
+  PencilLine,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { CourseContentStudio } from "@/components/admin/CourseContentStudio";
-import type { CohortRecord } from "@/lib/learning-workspace-store";
-import { enrichedPathways } from "@/lib/learning-graph";
-import { formatInrFromPaise } from "@/lib/certifications/pricing";
+import { DEFAULT_COURSE_ID } from "@/lib/courses/catalog";
+import {
+  formatProjectStatusLabel,
+  type CohortRecord,
+  type ProjectSubmissionRecord,
+  type ProjectSubmissionStatus,
+} from "@/lib/learning-workspace-types";
 import type { PublicCourseSummary } from "@/lib/courses/store";
-import { syncCourseToFirestore } from "@/lib/firebase/firestore-sync";
+import { syncCourseToFirestore, syncMentorReviewToFirestore } from "@/lib/firebase/firestore-sync";
+import type { AdminSection } from "@/app/admin/page";
 
-type AdminSection = "overview" | "courses" | "payments" | "emails";
+type AdminInternRow = {
+  id: string;
+  name: string;
+  email: string;
+  cohort: string;
+  status: "active" | "inactive";
+  mustChangePassword?: boolean;
+  assignedCourseIds: string[];
+  assignedCourseCount: number;
+  averageProgressPercent: number;
+  completedLessonsCount: number;
+  courseProgress?: Array<{
+    courseId: string;
+    courseSlug: string;
+    title: string;
+    progressPercent: number;
+    completedLessonCount: number;
+    lessonCount: number;
+    quizPassed: boolean;
+  }>;
+};
 
 export function AdminOperationsClient({
-  isSandbox,
+  adminName = "Gokul Raj",
   initialSection = "overview",
   initialCourses = [],
   initialCohorts = [],
+  initialSubmissions = [],
   initialUsers = [],
 }: {
-  isSandbox: boolean;
+  adminName?: string;
   initialSection?: AdminSection;
   initialCourses?: PublicCourseSummary[];
   initialCohorts?: CohortRecord[];
+  initialSubmissions?: ProjectSubmissionRecord[];
   initialUsers?: Array<{ id: string; name: string; email: string; role: string; cohort: string }>;
 }) {
   const [section, setSection] = useState<AdminSection>(initialSection);
   const [cohorts, setCohorts] = useState<CohortRecord[]>(initialCohorts);
-  const [users, setUsers] = useState<
-    Array<{ id: string; name: string; email: string; role: string; cohort: string }>
-  >(initialUsers);
+  const [interns, setInterns] = useState<AdminInternRow[]>([]);
+  const [submissions, setSubmissions] = useState<ProjectSubmissionRecord[]>(initialSubmissions);
+  const [users, setUsers] = useState(initialUsers);
   const [courses, setCourses] = useState<PublicCourseSummary[]>(initialCourses);
-  const [coursePrices, setCoursePrices] = useState<Record<string, string>>(() => {
-    const map: Record<string, string> = {};
-    for (const c of initialCourses) {
-      map[c.id] = String(Math.round(c.pricePaise / 100));
-    }
-    return map;
-  });
+
+  // Course editing fields
   const [courseProjectTitles, setCourseProjectTitles] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
-    for (const c of initialCourses) {
-      map[c.id] = c.projectTitle ?? "";
-    }
-    return map;
-  });
-  const [courseInternshipWeeks, setCourseInternshipWeeks] = useState<Record<string, string>>(() => {
-    const map: Record<string, string> = {};
-    for (const c of initialCourses) {
-      map[c.id] = String(c.internshipDurationWeeks ?? 6);
-    }
+    for (const c of initialCourses) map[c.id] = c.projectTitle ?? "";
     return map;
   });
   const [courseRequirements, setCourseRequirements] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
-    for (const c of initialCourses) {
-      map[c.id] = (c.completionRequirements ?? []).join("\n");
-    }
+    for (const c of initialCourses) map[c.id] = (c.completionRequirements ?? []).join("\n");
     return map;
   });
-  const [contentSummary, setContentSummary] = useState({
-    pathwayCount: 9,
-    nodeCount: 25,
-    projectCount: 9,
-    internshipCount: 3,
-  });
-
-  // Cohort creation state
-  const [cohortName, setCohortName] = useState("");
-  const [pathwaySlug, setPathwaySlug] = useState("web-development");
-  const [mentorName, setMentorName] = useState("");
-  const [mentorEmail, setMentorEmail] = useState("");
-
-  // Programme creation state (POST /api/courses)
-  const [newCourseTitle, setNewCourseTitle] = useState("");
-  const [newCourseSubtitle, setNewCourseSubtitle] = useState("");
-  const [newCourseCategory, setNewCourseCategory] = useState<
-    "Engineering" | "Data & AI" | "Infrastructure" | "Product & design"
-  >("Engineering");
-  const [newCourseRupees, setNewCourseRupees] = useState("999");
-  const [newCourseHours, setNewCourseHours] = useState("14");
-  const [newCourseMentor, setNewCourseMentor] = useState("Kabir Malhotra");
-  const [newCourseSkills, setNewCourseSkills] = useState("TypeScript, Next.js, API Design");
-  const [newCourseProjectTitle, setNewCourseProjectTitle] = useState("");
-  const [newCourseProjectSummary, setNewCourseProjectSummary] = useState("");
-
-  // Per-programme module & announcement additions (PATCH /api/courses)
   const [moduleTitles, setModuleTitles] = useState<Record<string, string>>({});
   const [announcementTitles, setAnnouncementTitles] = useState<Record<string, string>>({});
   const [announcementBodies, setAnnouncementBodies] = useState<Record<string, string>>({});
 
+  // Intern creation state
+  const [internName, setInternName] = useState("");
+  const [internEmail, setInternEmail] = useState("");
+  const [internPassword, setInternPassword] = useState("");
+  const [internCohort, setInternCohort] = useState("Flowgrid Creative Web Cohort");
+  const [assignDefaultCourse, setAssignDefaultCourse] = useState(true);
+  const [internSearch, setInternSearch] = useState("");
+  const [tempPasswords, setTempPasswords] = useState<Record<string, string>>({});
+  const [busyInternId, setBusyInternId] = useState<string | null>(null);
+
+  // Cohort creation state
+  const [cohortName, setCohortName] = useState("");
+  const [mentorName, setMentorName] = useState(adminName);
+  const [mentorEmail, setMentorEmail] = useState("gokulrajmisox@gmail.com");
+
+  // Project review state
+  const [queueFilter, setQueueFilter] = useState<"all" | ProjectSubmissionStatus>("all");
+  const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({});
+  const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
+
   const [activeStudioCourseId, setActiveStudioCourseId] = useState<string | null>(null);
   const [busyCourseId, setBusyCourseId] = useState<string | null>(null);
-  const [userSearch, setUserSearch] = useState("");
-  const [userRoleFilter, setUserRoleFilter] = useState("all");
   const [reportSummary, setReportSummary] = useState<{
-    paidOrdersCount: number;
-    grossRevenueInr: number;
+    totalInterns: number;
+    activeInterns: number;
+    averageCompletionPercent: number;
     approvedSubmissions: number;
     totalSubmissions: number;
-    issuedCertificates: number;
-    completedInternships: number;
   } | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   const loadWorkspaceAdmin = useCallback(async () => {
-    const [wsRes, coursesRes, reportsRes] = await Promise.all([
+    const [wsRes, coursesRes, reportsRes, internsRes] = await Promise.all([
       fetch("/api/workspace/admin", { cache: "no-store" }),
       fetch("/api/courses?all=true", { cache: "no-store" }),
       fetch("/api/admin/reports", { cache: "no-store" }),
+      fetch("/api/admin/interns", { cache: "no-store" }),
     ]);
 
     if (wsRes.ok) {
       const data = await wsRes.json();
       setCohorts(data.cohorts ?? []);
       setUsers(data.users ?? []);
-      if (data.contentSummary) setContentSummary(data.contentSummary);
+      if (data.submissions) setSubmissions(data.submissions);
+    }
+
+    if (internsRes.ok) {
+      const iData = await internsRes.json();
+      setInterns(iData.interns ?? []);
     }
 
     if (reportsRes.ok) {
@@ -129,19 +149,13 @@ export function AdminOperationsClient({
       const courseData = await coursesRes.json();
       const loadedCourses = (courseData.courses ?? []) as PublicCourseSummary[];
       setCourses(loadedCourses);
-      const priceMap: Record<string, string> = {};
       const projectMap: Record<string, string> = {};
-      const weeksMap: Record<string, string> = {};
       const reqMap: Record<string, string> = {};
       for (const c of loadedCourses) {
-        priceMap[c.id] = String(Math.round(c.pricePaise / 100));
         projectMap[c.id] = c.projectTitle ?? "";
-        weeksMap[c.id] = String(c.internshipDurationWeeks ?? 6);
         reqMap[c.id] = (c.completionRequirements ?? []).join("\n");
       }
-      setCoursePrices(priceMap);
       setCourseProjectTitles(projectMap);
-      setCourseInternshipWeeks(weeksMap);
       setCourseRequirements(reqMap);
     }
   }, []);
@@ -149,6 +163,126 @@ export function AdminOperationsClient({
   useEffect(() => {
     void loadWorkspaceAdmin();
   }, [loadWorkspaceAdmin]);
+
+  const handleCreateIntern = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusyInternId("create");
+    setNotice("");
+    setError("");
+    try {
+      const assignedCourseIds = assignDefaultCourse
+        ? [courses[0]?.id ?? DEFAULT_COURSE_ID]
+        : [];
+      const res = await fetch("/api/admin/interns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: internName,
+          email: internEmail,
+          password: internPassword,
+          cohort: internCohort,
+          assignedCourseIds,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Could not create intern account.");
+        return;
+      }
+      setInternName("");
+      setInternEmail("");
+      setInternPassword("");
+      setNotice(
+        `Intern "${data.intern.name}" created (${assignDefaultCourse ? "assigned Creative Web Development" : "unassigned"}).`,
+      );
+      await loadWorkspaceAdmin();
+    } finally {
+      setBusyInternId(null);
+    }
+  };
+
+  const handleUpdateIntern = async (
+    internId: string,
+    payload: {
+      status?: "active" | "inactive";
+      assignedCourseIds?: string[];
+      resetPassword?: string;
+    },
+    successMsg: string,
+  ) => {
+    setBusyInternId(internId);
+    setNotice("");
+    setError("");
+    try {
+      const res = await fetch(`/api/admin/interns/${encodeURIComponent(internId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Could not update intern.");
+        return;
+      }
+      if (payload.resetPassword) {
+        setTempPasswords((prev) => ({ ...prev, [internId]: "" }));
+      }
+      setNotice(successMsg);
+      await loadWorkspaceAdmin();
+    } finally {
+      setBusyInternId(null);
+    }
+  };
+
+  const handleReviewSubmission = async (
+    submissionId: string,
+    decision: "under_review" | "approved" | "revision_required",
+  ) => {
+    const feedback =
+      feedbackDrafts[submissionId]?.trim() ||
+      (decision === "approved"
+        ? "Approved flagship interactive website, animation craft, and deployment."
+        : decision === "under_review"
+          ? "Administrator is currently reviewing the live deployment and source code."
+          : "Improvements requested: please review feedback notes and resubmit.");
+    setBusyReviewId(submissionId);
+    setNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/workspace/mentor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "review_submission",
+          submissionId,
+          decision,
+          mentorFeedback: feedback,
+          mentorName: adminName,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Review update failed.");
+        return;
+      }
+      const targetSub = submissions.find((s) => s.id === submissionId);
+      if (targetSub) {
+        void syncMentorReviewToFirestore({
+          submissionId,
+          studentUid: targetSub.userId,
+          projectSlug: targetSub.projectSlug,
+          decision,
+          mentorFeedback: feedback,
+          mentorName: adminName,
+        });
+      }
+      setSubmissions(data.submissions ?? []);
+      setNotice(`Project marked "${formatProjectStatusLabel(decision)}".`);
+      await loadWorkspaceAdmin();
+    } finally {
+      setBusyReviewId(null);
+    }
+  };
 
   const handleCreateCohort = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,7 +293,7 @@ export function AdminOperationsClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: cohortName,
-        pathwaySlug,
+        pathwaySlug: "creative-web-development",
         mentorName,
         mentorEmail,
       }),
@@ -171,65 +305,7 @@ export function AdminOperationsClient({
     }
     setCohorts((prev) => [data.cohort, ...prev]);
     setCohortName("");
-    setMentorName("");
-    setMentorEmail("");
     setNotice(`Cohort "${data.cohort.name}" created.`);
-  };
-
-  const handleCreateCourse = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusyCourseId("create");
-    setNotice("");
-    setError("");
-    try {
-      const pricePaise = Math.round(Number(newCourseRupees) * 100);
-      const res = await fetch("/api/courses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: newCourseTitle,
-          subtitle: newCourseSubtitle,
-          category: newCourseCategory,
-          pricePaise,
-          estimatedHours: Number(newCourseHours) || 12,
-          mentorName: newCourseMentor,
-          skills: newCourseSkills
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
-          projectTitle: newCourseProjectTitle,
-          projectSummary: newCourseProjectSummary,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Could not create course.");
-        return;
-      }
-      setNewCourseTitle("");
-      setNewCourseSubtitle("");
-      setNewCourseProjectTitle("");
-      setNewCourseProjectSummary("");
-      if (data.course) {
-        void syncCourseToFirestore({
-          id: data.course.id,
-          slug: data.course.slug,
-          title: data.course.title,
-          subtitle: data.course.subtitle,
-          category: data.course.category,
-          level: data.course.level,
-          pricePaise: data.course.pricePaise,
-          currency: "INR",
-          estimatedHours: data.course.estimatedHours,
-          linkedInternshipSlug: data.course.linkedInternshipSlug,
-          isPublished: Boolean(data.course.isPublished),
-        });
-      }
-      setNotice(`Created bundled programme "${data.course.title}" (${formatInrFromPaise(pricePaise)}).`);
-      await loadWorkspaceAdmin();
-    } finally {
-      setBusyCourseId(null);
-    }
   };
 
   const handleSaveCourse = async (course: PublicCourseSummary, togglePublish?: boolean) => {
@@ -237,15 +313,10 @@ export function AdminOperationsClient({
     setNotice("");
     setError("");
     try {
-      const rupees = Number(coursePrices[course.id] ?? Math.round(course.pricePaise / 100));
-      const pricePaise = Math.round(rupees * 100);
       const newModuleTitle = moduleTitles[course.id]?.trim();
       const newAnnouncementTitle = announcementTitles[course.id]?.trim();
       const newAnnouncementBody = announcementBodies[course.id]?.trim();
       const editedProjectTitle = courseProjectTitles[course.id]?.trim();
-      const editedWeeks = Number(
-        courseInternshipWeeks[course.id] ?? course.internshipDurationWeeks ?? 6,
-      );
       const parsedRequirements = (courseRequirements[course.id] ?? "")
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -256,12 +327,9 @@ export function AdminOperationsClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           courseId: course.id,
-          pricePaise,
+          pricePaise: 0,
           isPublished: togglePublish ? !course.isPublished : course.isPublished,
           ...(editedProjectTitle ? { projectTitle: editedProjectTitle } : {}),
-          ...(Number.isFinite(editedWeeks) && editedWeeks >= 1 && editedWeeks <= 26
-            ? { internshipDurationWeeks: Math.round(editedWeeks) }
-            : {}),
           ...(parsedRequirements.length > 0 ? { completionRequirements: parsedRequirements } : {}),
           ...(newModuleTitle ? { newModuleTitle } : {}),
           ...(newAnnouncementTitle && newAnnouncementBody
@@ -271,12 +339,10 @@ export function AdminOperationsClient({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Could not update programme configuration.");
+        setError(data.error ?? "Could not update course configuration.");
         return;
       }
-      if (newModuleTitle) {
-        setModuleTitles((prev) => ({ ...prev, [course.id]: "" }));
-      }
+      if (newModuleTitle) setModuleTitles((prev) => ({ ...prev, [course.id]: "" }));
       if (newAnnouncementTitle && newAnnouncementBody) {
         setAnnouncementTitles((prev) => ({ ...prev, [course.id]: "" }));
         setAnnouncementBodies((prev) => ({ ...prev, [course.id]: "" }));
@@ -288,38 +354,49 @@ export function AdminOperationsClient({
         subtitle: course.subtitle,
         category: course.category,
         level: course.level,
-        pricePaise,
+        pricePaise: 0,
         currency: "INR",
         estimatedHours: course.estimatedHours,
         linkedInternshipSlug: course.linkedInternshipSlug,
         isPublished: togglePublish ? !course.isPublished : course.isPublished,
       });
-      setNotice(`Updated "${course.title}" (${formatInrFromPaise(pricePaise)}).`);
+      setNotice(`Updated "${course.title}".`);
       await loadWorkspaceAdmin();
     } finally {
       setBusyCourseId(null);
     }
   };
 
-  const filteredUsers = users.filter((u) => {
-    if (userRoleFilter !== "all" && u.role !== userRoleFilter) return false;
-    const q = userSearch.trim().toLowerCase();
-    if (!q) return true;
-    return `${u.name} ${u.email} ${u.cohort} ${u.role}`.toLowerCase().includes(q);
-  });
+  const filteredInterns = useMemo(() => {
+    const q = internSearch.trim().toLowerCase();
+    if (!q) return interns;
+    return interns.filter((i) =>
+      `${i.name} ${i.email} ${i.cohort} ${i.status}`.toLowerCase().includes(q),
+    );
+  }, [interns, internSearch]);
+
+  const filteredSubmissions = useMemo(
+    () =>
+      queueFilter === "all"
+        ? submissions
+        : submissions.filter((s) => s.status === queueFilter),
+    [submissions, queueFilter],
+  );
+
+  const courseTargetId = courses[0]?.id ?? DEFAULT_COURSE_ID;
 
   return (
     <div className="space-y-8">
       <div
         role="tablist"
-        aria-label="Admin operational areas"
+        aria-label="Flowgrid Admin operational areas"
         className="flex flex-wrap gap-2 border-b border-border pb-4"
       >
         {[
-          { id: "overview" as const, label: "Overview, Users & Reports" },
-          { id: "courses" as const, label: `Programmes & Pricing (${courses.length})` },
-          { id: "payments" as const, label: "Internships, Certificates & Payments" },
-          { id: "emails" as const, label: "Email Templates & Testmail" },
+          { id: "overview" as const, label: "Overview & Analytics" },
+          { id: "interns" as const, label: `Intern Access (${interns.length})` },
+          { id: "reviews" as const, label: `Final Project Reviews (${submissions.length})` },
+          { id: "curriculum" as const, label: "Creative Web Curriculum" },
         ].map((item) => (
           <button
             key={item.id}
@@ -339,74 +416,88 @@ export function AdminOperationsClient({
       </div>
 
       {notice && (
-        <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-200">
+        <p
+          role="status"
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-200"
+        >
           {notice}
         </p>
       )}
       {error && (
-        <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-200">
+        <p
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-200"
+        >
           {error}
         </p>
       )}
 
+      {/* TAB 1: OVERVIEW */}
       {section === "overview" && (
         <div className="space-y-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              Real-time revenue, submission approvals, and credential operations across {courses.length} bundled programmes ({contentSummary.projectCount} projects · {cohorts.length} cohorts).
+              Real-time Flowgrid intern onboarding, Creative Web Development completion, and Final Project review operations.
             </p>
             <div className="flex flex-wrap items-center gap-2.5">
-              <Link
-                href="/mentor"
+              <button
+                type="button"
+                onClick={() => setSection("reviews")}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:border-foreground/30"
               >
-                Review Project Queue <ArrowUpRight size={13} aria-hidden="true" />
-              </Link>
+                <FolderGit2 size={13} aria-hidden="true" />
+                Inspect Project Queue
+              </button>
               <a
                 href="/api/admin/reports?format=csv"
-                download="tgl-platform-report.csv"
+                download="flowgrid-learning-analytics.csv"
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-medium text-accent-foreground hover:opacity-90"
               >
-                Export CSV Report
+                <Download size={13} aria-hidden="true" />
+                Export CSV Analytics
               </a>
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="tgl-glass rounded-2xl p-5">
-              <p className="text-[11px] text-muted-foreground">Paid Revenue (INR)</p>
+              <p className="text-[11px] text-muted-foreground">Authorized Interns</p>
               <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                ₹{(reportSummary?.grossRevenueInr ?? 0).toLocaleString("en-IN")}
+                {reportSummary?.activeInterns ?? interns.filter((i) => i.status === "active").length}
+                <span className="text-sm font-normal text-muted-foreground">
+                  /{reportSummary?.totalInterns ?? interns.length}
+                </span>
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {reportSummary?.paidOrdersCount ?? 0} verified orders
+                Active intern accounts
               </p>
             </div>
             <div className="tgl-glass rounded-2xl p-5">
-              <p className="text-[11px] text-muted-foreground">Active Programmes</p>
-              <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                {courses.length}
-              </p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                {contentSummary.pathwayCount} tracks · {cohorts.length} cohorts
-              </p>
-            </div>
-            <div className="tgl-glass rounded-2xl p-5">
-              <p className="text-[11px] text-muted-foreground">Projects Approved</p>
+              <p className="text-[11px] text-muted-foreground">Avg Course Progress</p>
               <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-accent">
-                {reportSummary?.approvedSubmissions ?? 0}/{reportSummary?.totalSubmissions ?? 0}
+                {reportSummary?.averageCompletionPercent ?? 0}%
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Mentor rubric verified
+                Across assigned interns
               </p>
             </div>
             <div className="tgl-glass rounded-2xl p-5">
-              <p className="text-[11px] text-muted-foreground">Issued Certificates</p>
+              <p className="text-[11px] text-muted-foreground">Final Projects Approved</p>
               <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-300">
-                {reportSummary?.issuedCertificates ?? 0}
+                {reportSummary?.approvedSubmissions ?? 0}/
+                {reportSummary?.totalSubmissions ?? submissions.length}
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {reportSummary?.completedInternships ?? 0} internships completed
+                Live interactive sites
+              </p>
+            </div>
+            <div className="tgl-glass rounded-2xl p-5">
+              <p className="text-[11px] text-muted-foreground">Curriculum Depth</p>
+              <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-foreground">
+                {courses[0]?.moduleCount ?? 8} / {courses[0]?.lessonCount ?? 37}
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Modules / verified lessons
               </p>
             </div>
           </div>
@@ -415,7 +506,7 @@ export function AdminOperationsClient({
             <section className="tgl-glass rounded-2xl p-6">
               <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
                 <Layers3 size={15} className="text-[var(--accent)]" aria-hidden="true" />
-                <span>Cohorts ({cohorts.length})</span>
+                <span>Intern Cohorts ({cohorts.length})</span>
               </h2>
               <div className="mt-4 space-y-2.5 text-xs">
                 {cohorts.map((cohort) => (
@@ -426,22 +517,31 @@ export function AdminOperationsClient({
                     <div>
                       <p className="font-medium text-foreground">{cohort.name}</p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        Mentor: {cohort.mentorName} ({cohort.mentorEmail})
+                        Lead: {cohort.mentorName} ({cohort.mentorEmail})
                       </p>
                     </div>
-                    <div className="flex items-center gap-4">
-                      <span className="font-mono tabular-nums text-muted-foreground">
-                        {cohort.learnerCount} learners
-                      </span>
-                      <Link
-                        href={`/pathways/${cohort.pathwaySlug}`}
-                        className="font-medium text-[var(--accent)] hover:underline"
-                      >
-                        Map
-                      </Link>
-                    </div>
+                    <span className="font-mono tabular-nums text-muted-foreground">
+                      {cohort.learnerCount} interns
+                    </span>
                   </div>
                 ))}
+              </div>
+
+              <div className="mt-6 border-t border-border pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Staff &amp; Directory ({users.length})
+                </h3>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {users.slice(0, 6).map((u) => (
+                    <div key={u.id} className="tgl-subsurface rounded-xl p-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <p className="font-medium text-foreground">{u.name}</p>
+                        <span className="capitalize font-medium text-[var(--accent)]">{u.role}</span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{u.email}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
             </section>
 
@@ -451,7 +551,7 @@ export function AdminOperationsClient({
             >
               <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
                 <Plus size={15} className="text-[var(--accent)]" aria-hidden="true" />
-                <span>Create cohort</span>
+                <span>Create intern cohort</span>
               </h2>
               <div className="mt-4 space-y-3 text-xs">
                 <label className="block text-muted-foreground">
@@ -460,42 +560,28 @@ export function AdminOperationsClient({
                     required
                     value={cohortName}
                     onChange={(e) => setCohortName(e.target.value)}
-                    placeholder="e.g. Winter Systems Cohort"
+                    placeholder="e.g. Summer Creative Engineering"
                     className="mt-1 h-10 w-full rounded-xl border border-border bg-input px-3 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </label>
                 <label className="block text-muted-foreground">
-                  Primary pathway
-                  <select
-                    value={pathwaySlug}
-                    onChange={(e) => setPathwaySlug(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-border bg-input px-3 text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  >
-                    {enrichedPathways.map((p) => (
-                      <option key={p.slug} value={p.slug}>
-                        {p.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-muted-foreground">
-                  Assigned mentor name
+                  Assigned lead name
                   <input
                     required
                     value={mentorName}
                     onChange={(e) => setMentorName(e.target.value)}
-                    placeholder="Mentor name"
+                    placeholder="Lead name"
                     className="mt-1 h-10 w-full rounded-xl border border-border bg-input px-3 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </label>
                 <label className="block text-muted-foreground">
-                  Mentor email
+                  Lead email
                   <input
                     type="email"
                     required
                     value={mentorEmail}
                     onChange={(e) => setMentorEmail(e.target.value)}
-                    placeholder="mentor@touchgrasslater.org"
+                    placeholder="gokulrajmisox@gmail.com"
                     className="mt-1 h-10 w-full rounded-xl border border-border bg-input px-3 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </label>
@@ -508,79 +594,400 @@ export function AdminOperationsClient({
               </div>
             </form>
           </div>
+        </div>
+      )}
 
-          <section className="tgl-glass rounded-2xl p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
-                <Users size={15} className="text-[var(--accent)]" aria-hidden="true" />
-                <span>Students, Mentors &amp; Staff ({filteredUsers.length}/{users.length})</span>
-              </h2>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <input
-                  type="search"
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="Search user name, email, or cohort..."
-                  aria-label="Filter users directory"
-                  className="h-9 w-56 rounded-full border border-border bg-input px-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-                <select
-                  aria-label="Filter directory by role"
-                  value={userRoleFilter}
-                  onChange={(e) => setUserRoleFilter(e.target.value)}
-                  className="h-9 rounded-full border border-border bg-input px-3 text-xs text-foreground outline-none"
-                >
-                  <option value="all">All roles</option>
-                  <option value="student">Students</option>
-                  <option value="mentor">Mentors</option>
-                  <option value="admin">Admins</option>
-                </select>
+      {/* TAB 2: INTERN ACCESS MANAGER */}
+      {section === "interns" && (
+        <div className="grid gap-8 lg:grid-cols-[1.25fr_.75fr]">
+          <section className="tgl-glass rounded-2xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
+                  <Users size={15} className="text-[var(--accent)]" aria-hidden="true" />
+                  <span>Authorized Intern Accounts ({filteredInterns.length})</span>
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Toggle active access, assign or revoke Creative Web Development, and issue temporary passwords.
+                </p>
               </div>
+              <input
+                type="search"
+                value={internSearch}
+                onChange={(e) => setInternSearch(e.target.value)}
+                placeholder="Search intern name or email..."
+                aria-label="Search intern accounts"
+                className="h-9 w-56 rounded-full border border-border bg-input px-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              />
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredUsers.map((u) => (
-                <div
-                  key={u.id}
-                  className="tgl-subsurface rounded-xl p-4 text-xs"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="font-medium text-foreground">{u.name}</p>
-                    <span className="capitalize font-medium text-[var(--accent)]">{u.role}</span>
-                  </div>
-                  <p className="mt-1 text-[11px] text-muted-foreground">{u.email}</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">{u.cohort}</p>
-                </div>
-              ))}
-              {filteredUsers.length === 0 && (
-                <p className="col-span-full text-xs text-muted-foreground">
-                  No users match the current search or role filter.
+
+            <div className="space-y-3 text-xs">
+              {filteredInterns.map((intern) => {
+                const hasCourse = intern.assignedCourseIds.includes(courseTargetId);
+                return (
+                  <article
+                    key={intern.id}
+                    className="tgl-subsurface rounded-2xl p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-semibold text-foreground">{intern.name}</p>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                              intern.status === "active"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                            }`}
+                          >
+                            {intern.status === "active" ? "Active" : "Inactive"}
+                          </span>
+                          {intern.mustChangePassword && (
+                            <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                              Password reset pending
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {intern.email} · {intern.cohort}
+                        </p>
+                      </div>
+
+                      <div className="text-right font-mono text-[11px] tabular-nums">
+                        <p className="font-semibold text-accent">
+                          {intern.averageProgressPercent}% complete
+                        </p>
+                        <p className="text-muted-foreground">
+                          {intern.completedLessonsCount} lessons done
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                      <button
+                        type="button"
+                        disabled={busyInternId === intern.id}
+                        onClick={() =>
+                          void handleUpdateIntern(
+                            intern.id,
+                            {
+                              assignedCourseIds: hasCourse ? [] : [courseTargetId],
+                            },
+                            hasCourse
+                              ? `Unassigned Creative Web Development from ${intern.name}.`
+                              : `Assigned Creative Web Development to ${intern.name}.`,
+                          )
+                        }
+                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium transition-colors ${
+                          hasCourse
+                            ? "border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : "bg-accent text-accent-foreground"
+                        }`}
+                      >
+                        <ShieldCheck size={12} aria-hidden="true" />
+                        {hasCourse ? "Course Assigned (Click to Revoke)" : "Assign Creative Web Course"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={busyInternId === intern.id}
+                        onClick={() =>
+                          void handleUpdateIntern(
+                            intern.id,
+                            { status: intern.status === "active" ? "inactive" : "active" },
+                            `Marked ${intern.name} ${intern.status === "active" ? "inactive" : "active"}.`,
+                          )
+                        }
+                        className="inline-flex min-h-9 items-center rounded-full border border-border bg-card px-3.5 py-1.5 font-medium text-foreground hover:border-foreground/30"
+                      >
+                        {intern.status === "active" ? "Deactivate" : "Activate"}
+                      </button>
+
+                      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="password"
+                          minLength={8}
+                          value={tempPasswords[intern.id] ?? ""}
+                          onChange={(e) =>
+                            setTempPasswords((prev) => ({
+                              ...prev,
+                              [intern.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="New temp password (8+ chars)"
+                          className="h-9 w-44 rounded-full border border-border bg-input px-3 text-xs text-foreground placeholder:text-muted-foreground"
+                        />
+                        <button
+                          type="button"
+                          disabled={
+                            busyInternId === intern.id ||
+                            (tempPasswords[intern.id]?.length ?? 0) < 8
+                          }
+                          onClick={() =>
+                            void handleUpdateIntern(
+                              intern.id,
+                              { resetPassword: tempPasswords[intern.id] },
+                              `Issued temporary password for ${intern.name}. They will be required to change it at next login.`,
+                            )
+                          }
+                          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 font-medium text-foreground disabled:opacity-45"
+                        >
+                          <KeyRound size={12} aria-hidden="true" />
+                          Reset Password
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+
+              {filteredInterns.length === 0 && (
+                <p className="text-muted-foreground">
+                  No intern accounts yet. Create an authorized Flowgrid intern account using the form on the right.
                 </p>
               )}
             </div>
           </section>
+
+          <form
+            onSubmit={handleCreateIntern}
+            className="tgl-glass self-start rounded-2xl p-6 text-xs"
+          >
+            <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
+              <UserPlus size={15} className="text-[var(--accent)]" aria-hidden="true" />
+              <span>Create Intern Account</span>
+            </h2>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Public self-signup is disabled. Only administrator-created interns can sign in.
+            </p>
+            <div className="mt-4 space-y-3">
+              <label className="block text-muted-foreground">
+                Full name
+                <input
+                  required
+                  minLength={2}
+                  value={internName}
+                  onChange={(e) => setInternName(e.target.value)}
+                  placeholder="e.g. Aarav Nair"
+                  className="mt-1 h-10 w-full rounded-xl border border-border bg-input px-3 text-foreground placeholder:text-muted-foreground"
+                />
+              </label>
+              <label className="block text-muted-foreground">
+                Intern email
+                <input
+                  required
+                  type="email"
+                  value={internEmail}
+                  onChange={(e) => setInternEmail(e.target.value)}
+                  placeholder="intern@flowgrid.io"
+                  className="mt-1 h-10 w-full rounded-xl border border-border bg-input px-3 text-foreground placeholder:text-muted-foreground"
+                />
+              </label>
+              <label className="block text-muted-foreground">
+                Initial temporary password (8+ chars)
+                <input
+                  required
+                  minLength={8}
+                  type="password"
+                  value={internPassword}
+                  onChange={(e) => setInternPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  className="mt-1 h-10 w-full rounded-xl border border-border bg-input px-3 text-foreground placeholder:text-muted-foreground"
+                />
+              </label>
+              <label className="block text-muted-foreground">
+                Cohort
+                <input
+                  value={internCohort}
+                  onChange={(e) => setInternCohort(e.target.value)}
+                  className="mt-1 h-10 w-full rounded-xl border border-border bg-input px-3 text-foreground"
+                />
+              </label>
+              <label className="flex items-center gap-2.5 rounded-xl border border-border bg-card p-3 text-foreground">
+                <input
+                  type="checkbox"
+                  checked={assignDefaultCourse}
+                  onChange={(e) => setAssignDefaultCourse(e.target.checked)}
+                />
+                <span>Assign Creative Web Development Academy immediately</span>
+              </label>
+              <button
+                type="submit"
+                disabled={busyInternId === "create"}
+                className="w-full rounded-full bg-accent px-4 py-2.5 font-medium text-accent-foreground disabled:opacity-50"
+              >
+                {busyInternId === "create" ? "Creating account..." : "Create Authorized Intern"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
-      {section === "courses" && (
-        <section className="space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* TAB 3: FINAL PROJECT REVIEWS */}
+      {section === "reviews" && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
-                <BookOpen size={15} className="text-[var(--accent)]" aria-hidden="true" />
-                <span>Manage bundled programmes, single INR fee (₹499–₹1,999), project, internship &amp; criteria</span>
+              <h2 className="text-lg font-medium text-foreground">
+                Final Interactive Website Review Queue
               </h2>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Each Programme fee covers the course modules, attached project, included internship track, and certificate (₹0 extra).
+              <p className="text-xs text-muted-foreground">
+                Open live deployments, inspect GitHub code, post creative direction feedback, and update submission status.
               </p>
             </div>
-            <Link
-              href="/programmes"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs text-foreground transition-colors hover:bg-muted/40"
-            >
-              View public programmes <ArrowUpRight size={13} aria-hidden="true" />
-            </Link>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter submissions">
+              {(
+                [
+                  "all",
+                  "submitted",
+                  "under_review",
+                  "approved",
+                  "revision_required",
+                ] as const
+              ).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setQueueFilter(status)}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs transition-colors ${
+                    queueFilter === status
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {status === "all" ? "All" : formatProjectStatusLabel(status)}
+                </button>
+              ))}
+            </div>
           </div>
 
+          <div className="space-y-4">
+            {filteredSubmissions.map((sub) => (
+              <article key={sub.id} className="tgl-glass rounded-2xl p-6 text-xs">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-medium text-[var(--accent)]">
+                      {sub.learnerName} ({sub.learnerEmail}) · {sub.cohortName}
+                    </p>
+                    <h3 className="text-base font-semibold text-foreground">
+                      {sub.customProjectTitle || sub.projectTitle}
+                    </h3>
+                    {sub.technologiesUsed && sub.technologiesUsed.length > 0 && (
+                      <p className="text-[11px] font-medium text-accent">
+                        Stack: {sub.technologiesUsed.join(" · ")}
+                      </p>
+                    )}
+                    <div className="mt-1.5 flex flex-wrap gap-4 text-[11px]">
+                      {sub.deploymentUrl && (
+                        <a
+                          href={sub.deploymentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
+                        >
+                          Live Website <ExternalLink size={11} aria-hidden="true" />
+                        </a>
+                      )}
+                      {(sub.githubUrl || sub.artifactUrl) && (
+                        <a
+                          href={sub.githubUrl || sub.artifactUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-mono text-muted-foreground hover:text-foreground hover:underline"
+                        >
+                          GitHub Repo <ExternalLink size={11} aria-hidden="true" />
+                        </a>
+                      )}
+                      {sub.presentationVideoUrl && (
+                        <a
+                          href={sub.presentationVideoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
+                        >
+                          Presentation Video <ExternalLink size={11} aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  <span
+                    className={`rounded-full px-3 py-1 text-[11px] font-medium ${
+                      sub.status === "approved"
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : sub.status === "revision_required"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : "bg-accent/12 text-accent"
+                    }`}
+                  >
+                    {formatProjectStatusLabel(sub.status)}
+                  </span>
+                </div>
+
+                <p className="mt-3 leading-5 text-muted-foreground">{sub.summary}</p>
+                {sub.supportingEvidence && (
+                  <p className="mt-1.5 text-muted-foreground">Notes: {sub.supportingEvidence}</p>
+                )}
+                {sub.reflection && (
+                  <p className="mt-1.5 text-muted-foreground">Intern note: {sub.reflection}</p>
+                )}
+                {sub.mentorFeedback && (
+                  <div className="tgl-subsurface mt-3 rounded-xl p-3 text-foreground/85">
+                    Previous feedback ({sub.mentorName}): {sub.mentorFeedback}
+                  </div>
+                )}
+
+                <div className="mt-4 space-y-3 border-t border-border pt-4">
+                  <textarea
+                    rows={2}
+                    value={feedbackDrafts[sub.id] ?? ""}
+                    onChange={(e) =>
+                      setFeedbackDrafts((prev) => ({ ...prev, [sub.id]: e.target.value }))
+                    }
+                    placeholder="Write review feedback on visual craft, motion physics, Three.js FPS, or accessibility..."
+                    className="w-full rounded-xl border border-border bg-input px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyReviewId === sub.id}
+                      onClick={() => void handleReviewSubmission(sub.id, "under_review")}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-xs text-foreground transition-colors hover:bg-muted/40 disabled:opacity-45"
+                    >
+                      <Eye size={13} aria-hidden="true" /> Mark Under Review
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyReviewId === sub.id}
+                      onClick={() => void handleReviewSubmission(sub.id, "approved")}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground disabled:opacity-45"
+                    >
+                      <CheckCircle2 size={13} aria-hidden="true" /> Approve Project
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyReviewId === sub.id}
+                      onClick={() => void handleReviewSubmission(sub.id, "revision_required")}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 px-4 py-2 text-xs text-amber-700 transition-colors hover:bg-amber-500/10 disabled:opacity-45 dark:text-amber-200"
+                    >
+                      <RotateCcw size={13} aria-hidden="true" /> Request Improvements
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+
+            {filteredSubmissions.length === 0 && (
+              <div className="tgl-glass rounded-2xl p-8 text-center text-xs text-muted-foreground">
+                No Final Project submissions match the active status filter.
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* TAB 4: SINGLE COURSE CURRICULUM STUDIO */}
+      {section === "curriculum" && (
+        <section className="space-y-6">
           {activeStudioCourseId && (
             <CourseContentStudio
               courseId={activeStudioCourseId}
@@ -589,325 +996,135 @@ export function AdminOperationsClient({
             />
           )}
 
-          <div className="grid gap-8 lg:grid-cols-[1.25fr_.75fr]">
-            <div className="space-y-4">
-              {courses.map((course) => (
-                <article
-                  key={course.id}
-                  className="tgl-glass rounded-2xl p-5 text-xs"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-[11px] font-medium text-[var(--accent)]">
-                        {course.category} · {course.moduleCount} modules · {course.lessonCount} lessons · Certificate Included (₹0 extra) ·{" "}
-                        {course.isPublished ? "Published" : "Hidden"}
-                        {course.hasDraftChanges ? " · Draft changes staged" : ""}
-                      </p>
-                      <h3 className="mt-1 text-base font-medium text-foreground">
-                        {course.title}
-                      </h3>
-                      <p className="mt-1 text-muted-foreground">{course.subtitle}</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setActiveStudioCourseId(course.id)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-medium text-accent-foreground transition-opacity hover:opacity-90"
-                      >
-                        <PencilLine size={12} aria-hidden="true" />
-                        Open Content Studio
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyCourseId === course.id}
-                        onClick={() => void handleSaveCourse(course, true)}
-                        className="rounded-full border border-border px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted/40"
-                      >
-                        {course.isPublished ? "Hide" : "Publish"}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-                    <label className="block text-muted-foreground">
-                      Attached project title
-                      <input
-                        type="text"
-                        value={courseProjectTitles[course.id] ?? ""}
-                        onChange={(e) =>
-                          setCourseProjectTitles((prev) => ({
-                            ...prev,
-                            [course.id]: e.target.value,
-                          }))
-                        }
-                        className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                      />
-                    </label>
-                    <label className="block text-muted-foreground">
-                      Included internship duration (weeks)
-                      <input
-                        type="number"
-                        min={1}
-                        max={26}
-                        value={courseInternshipWeeks[course.id] ?? "6"}
-                        onChange={(e) =>
-                          setCourseInternshipWeeks((prev) => ({
-                            ...prev,
-                            [course.id]: e.target.value,
-                          }))
-                        }
-                        className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 font-mono text-xs tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                      />
-                    </label>
-                  </div>
-
-                  <label className="mt-3 block text-muted-foreground">
-                    Completion &amp; certificate requirements (one requirement per line)
-                    <textarea
-                      rows={3}
-                      value={courseRequirements[course.id] ?? ""}
-                      onChange={(e) =>
-                        setCourseRequirements((prev) => ({
-                          ...prev,
-                          [course.id]: e.target.value,
-                        }))
-                      }
-                      className="mt-1 w-full rounded-lg border border-border bg-input px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                  </label>
-
-                  <div className="mt-3 grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-                    <label className="block text-muted-foreground">
-                      Add new module title
-                      <input
-                        type="text"
-                        placeholder="e.g. Module 4: Load Testing & SLAs"
-                        value={moduleTitles[course.id] ?? ""}
-                        onChange={(e) =>
-                          setModuleTitles((prev) => ({
-                            ...prev,
-                            [course.id]: e.target.value,
-                          }))
-                        }
-                        className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                      />
-                    </label>
-                    <label className="block text-muted-foreground">
-                      Post announcement title
-                      <input
-                        type="text"
-                        placeholder="Announcement headline"
-                        value={announcementTitles[course.id] ?? ""}
-                        onChange={(e) =>
-                          setAnnouncementTitles((prev) => ({
-                            ...prev,
-                            [course.id]: e.target.value,
-                          }))
-                        }
-                        className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                      />
-                    </label>
-                  </div>
-
-                  {announcementTitles[course.id]?.trim() && (
-                    <label className="mt-2.5 block text-muted-foreground">
-                      Announcement message
-                      <textarea
-                        rows={2}
-                        placeholder="Details for enrolled learners..."
-                        value={announcementBodies[course.id] ?? ""}
-                        onChange={(e) =>
-                          setAnnouncementBodies((prev) => ({
-                            ...prev,
-                            [course.id]: e.target.value,
-                          }))
-                        }
-                        className="mt-1 w-full rounded-lg border border-border bg-input px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                      />
-                    </label>
-                  )}
-
-                  <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border pt-4">
-                    <div className="flex flex-wrap items-end gap-3">
-                      <label className="text-muted-foreground">
-                        Single Enrolment INR Fee (₹499–₹1,999)
-                        <input
-                          type="number"
-                          min={499}
-                          max={1999}
-                          step={1}
-                          value={coursePrices[course.id] ?? ""}
-                          onChange={(e) =>
-                            setCoursePrices((prev) => ({
-                              ...prev,
-                              [course.id]: e.target.value,
-                            }))
-                          }
-                          className="mt-1 block h-9 w-36 rounded-lg border border-border bg-input px-3 font-mono text-xs tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        disabled={busyCourseId === course.id}
-                        onClick={() => void handleSaveCourse(course, false)}
-                        className="h-9 rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground tabular-nums disabled:opacity-45"
-                      >
-                        Save programme ({formatInrFromPaise(course.pricePaise)})
-                      </button>
-                    </div>
-                    <Link
-                      href={`/programmes/${course.slug}`}
-                      className="font-medium text-[var(--accent)] hover:underline"
-                    >
-                      Open programme page
-                    </Link>
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            <form
-              onSubmit={handleCreateCourse}
-              className="tgl-glass self-start rounded-2xl p-6 text-xs"
-            >
-              <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
-                <Plus size={15} className="text-[var(--accent)]" aria-hidden="true" />
-                <span>Create bundled programme (₹499–₹1,999)</span>
-              </h3>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                Automatically includes course learning, practical project, internship track, and certificate (₹0 extra).
-              </p>
-              <div className="mt-4 space-y-3">
-                <label className="block text-muted-foreground">
-                  Programme title
-                  <input
-                    required
-                    minLength={4}
-                    value={newCourseTitle}
-                    onChange={(e) => setNewCourseTitle(e.target.value)}
-                    placeholder="e.g. Distributed Event Queues Internship Programme"
-                    className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </label>
-                <label className="block text-muted-foreground">
-                  Subtitle / summary
-                  <textarea
-                    required
-                    minLength={10}
-                    rows={2}
-                    value={newCourseSubtitle}
-                    onChange={(e) => setNewCourseSubtitle(e.target.value)}
-                    placeholder="What learners will master and build..."
-                    className="mt-1 w-full rounded-lg border border-border bg-input px-3 py-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="block text-muted-foreground">
-                    Discipline
-                    <select
-                      value={newCourseCategory}
-                      onChange={(e) =>
-                        setNewCourseCategory(
-                          e.target.value as
-                            | "Engineering"
-                            | "Data & AI"
-                            | "Infrastructure"
-                            | "Product & design",
-                        )
-                      }
-                      className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-2 text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      <option value="Engineering">Engineering</option>
-                      <option value="Data & AI">Data &amp; AI</option>
-                      <option value="Infrastructure">Infrastructure</option>
-                      <option value="Product & design">Product &amp; design</option>
-                    </select>
-                  </label>
-                  <label className="block text-muted-foreground">
-                    Single INR Fee (499–1999)
-                    <input
-                      type="number"
-                      min={499}
-                      max={1999}
-                      required
-                      value={newCourseRupees}
-                      onChange={(e) => setNewCourseRupees(e.target.value)}
-                      className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 font-mono tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                  </label>
+          {courses.map((course) => (
+            <article key={course.id} className="tgl-glass rounded-2xl p-6 text-xs space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-[11px] font-medium text-[var(--accent)]">
+                    {course.category} · {course.moduleCount} modules · {course.lessonCount} lessons ·{" "}
+                    {course.isPublished ? "Published" : "Hidden"}
+                    {course.hasDraftChanges ? " · Draft changes staged" : ""}
+                  </p>
+                  <h2 className="mt-1 text-lg font-medium text-foreground">{course.title}</h2>
+                  <p className="mt-1 text-muted-foreground">{course.subtitle}</p>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="block text-muted-foreground">
-                    Duration (hours)
-                    <input
-                      type="number"
-                      min={1}
-                      max={120}
-                      value={newCourseHours}
-                      onChange={(e) => setNewCourseHours(e.target.value)}
-                      className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                  </label>
-                  <label className="block text-muted-foreground">
-                    Lead mentor
-                    <input
-                      required
-                      value={newCourseMentor}
-                      onChange={(e) => setNewCourseMentor(e.target.value)}
-                      className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                  </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStudioCourseId(course.id)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-medium text-accent-foreground transition-opacity hover:opacity-90"
+                  >
+                    <PencilLine size={12} aria-hidden="true" />
+                    Open Content Studio
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyCourseId === course.id}
+                    onClick={() => void handleSaveCourse(course, true)}
+                    className="rounded-full border border-border px-3.5 py-2 text-xs text-foreground transition-colors hover:bg-muted/40"
+                  >
+                    {course.isPublished ? "Hide" : "Publish"}
+                  </button>
+                  <Link
+                    href={`/courses/${course.slug}`}
+                    className="rounded-full border border-border px-3.5 py-2 font-medium text-[var(--accent)] hover:border-foreground/30"
+                  >
+                    Open Workspace
+                  </Link>
                 </div>
-                <label className="block text-muted-foreground">
-                  Skills taught (comma separated)
-                  <input
-                    value={newCourseSkills}
-                    onChange={(e) => setNewCourseSkills(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </label>
-                <label className="block text-muted-foreground">
-                  Linked practical project title
-                  <input
-                    required
-                    minLength={4}
-                    value={newCourseProjectTitle}
-                    onChange={(e) => setNewCourseProjectTitle(e.target.value)}
-                    placeholder="e.g. Idempotent Webhook & Retry Worker"
-                    className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </label>
-                <label className="block text-muted-foreground">
-                  Linked project brief
-                  <textarea
-                    required
-                    minLength={10}
-                    rows={2}
-                    value={newCourseProjectSummary}
-                    onChange={(e) => setNewCourseProjectSummary(e.target.value)}
-                    placeholder="Expected deliverables and verification rubric..."
-                    className="mt-1 w-full rounded-lg border border-border bg-input px-3 py-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={busyCourseId === "create"}
-                  className="w-full rounded-full bg-primary px-4 py-2.5 text-xs font-medium text-primary-foreground"
-                >
-                  Publish new programme
-                </button>
               </div>
-            </form>
-          </div>
-        </section>
-      )}
 
-      {(section === "payments" || section === "emails") && (
-        <AdminCertificationsPanel
-          isSandbox={isSandbox}
-          initialTab={section === "emails" ? "emails" : "certificates"}
-          embedded
-        />
+              <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+                <label className="block text-muted-foreground">
+                  Final project title
+                  <input
+                    type="text"
+                    value={courseProjectTitles[course.id] ?? ""}
+                    onChange={(e) =>
+                      setCourseProjectTitles((prev) => ({
+                        ...prev,
+                        [course.id]: e.target.value,
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-xs text-foreground"
+                  />
+                </label>
+                <label className="block text-muted-foreground">
+                  Quick add new module title
+                  <input
+                    type="text"
+                    placeholder="e.g. Module 9: Advanced Shaders Lab"
+                    value={moduleTitles[course.id] ?? ""}
+                    onChange={(e) =>
+                      setModuleTitles((prev) => ({
+                        ...prev,
+                        [course.id]: e.target.value,
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-xs text-foreground"
+                  />
+                </label>
+              </div>
+
+              <label className="block text-muted-foreground">
+                Completion requirements (one per line)
+                <textarea
+                  rows={3}
+                  value={courseRequirements[course.id] ?? ""}
+                  onChange={(e) =>
+                    setCourseRequirements((prev) => ({
+                      ...prev,
+                      [course.id]: e.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-border bg-input px-3 py-2 text-xs text-foreground"
+                />
+              </label>
+
+              <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+                <label className="block text-muted-foreground">
+                  Post announcement title
+                  <input
+                    type="text"
+                    placeholder="Announcement headline"
+                    value={announcementTitles[course.id] ?? ""}
+                    onChange={(e) =>
+                      setAnnouncementTitles((prev) => ({
+                        ...prev,
+                        [course.id]: e.target.value,
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-xs text-foreground"
+                  />
+                </label>
+                <label className="block text-muted-foreground">
+                  Announcement message
+                  <input
+                    type="text"
+                    placeholder="Optional details for assigned interns..."
+                    value={announcementBodies[course.id] ?? ""}
+                    onChange={(e) =>
+                      setAnnouncementBodies((prev) => ({
+                        ...prev,
+                        [course.id]: e.target.value,
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-border bg-input px-3 text-xs text-foreground"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="button"
+                disabled={busyCourseId === course.id}
+                onClick={() => void handleSaveCourse(course, false)}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary px-5 py-2 font-medium text-primary-foreground disabled:opacity-45"
+              >
+                Save Curriculum Settings
+              </button>
+            </article>
+          ))}
+        </section>
       )}
     </div>
   );

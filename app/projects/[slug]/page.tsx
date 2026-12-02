@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { RoleShell } from "@/components/role-shell";
 import { ProjectWorkspaceClient } from "@/components/project-workspace-client";
 import {
@@ -7,7 +7,7 @@ import {
   type LearningNode,
   type ProjectBrief,
 } from "@/lib/learning-graph";
-import { getLearnerSnapshot } from "@/lib/learning-workspace-store";
+import { getLearnerSnapshotAsync } from "@/lib/learning-workspace-store";
 import { resolveCurrentActor } from "@/lib/certifications/store";
 import {
   getCourseDetailForActor,
@@ -24,11 +24,11 @@ export async function generateMetadata({
   const project = findProjectBySlug(slug);
   return {
     title: project
-      ? `${project.title} — Touch Grass Later`
-      : "Project Workspace — Touch Grass Later",
+      ? `${project.title} — Flowgrid Learning`
+      : "Project Workspace — Flowgrid Learning",
     description:
       project?.summary ??
-      "Project brief, deliverables, submissions, peer showcase, and mentor review thread.",
+      "Flowgrid Learning capstone brief, live deployment deliverables, and mentor feedback thread.",
   };
 }
 
@@ -42,8 +42,15 @@ export default async function ProjectPage({
   if (!project) notFound();
 
   const { user } = await resolveCurrentActor();
-  const actorId = user?.id ?? null;
-  const workspace = actorId ? getLearnerSnapshot(actorId) : null;
+  if (!user) {
+    redirect(`/auth/login?next=${encodeURIComponent(`/projects/${slug}`)}`);
+  }
+  if (user.mustChangePassword) {
+    redirect("/auth/change-password");
+  }
+
+  const actorId = user.id;
+  const workspace = await getLearnerSnapshotAsync(actorId);
 
   const allCourses = await listAllCoursesRaw(true);
   const linkedCourse = allCourses.find(
@@ -51,7 +58,7 @@ export default async function ProjectPage({
   );
   let accessAllowed = true;
   let accessLockReason: string | null = null;
-  if (linkedCourse && user?.role !== "admin") {
+  if (linkedCourse && user.role !== "admin") {
     const courseDetail = await getCourseDetailForActor({
       slug: linkedCourse.slug,
       userId: actorId,
@@ -60,7 +67,7 @@ export default async function ProjectPage({
     if (!courseDetail || courseDetail.locked) {
       accessAllowed = false;
       accessLockReason =
-        "Enrol in this programme first, complete the modules, and pass the graded quiz to unlock this project.";
+        "Course Access Restricted — Contact your Flowgrid administrator to unlock this course and capstone project.";
     } else {
       const gate = canAccessCourseProject({
         enrolled: true,
@@ -81,19 +88,21 @@ export default async function ProjectPage({
     .map((s) => findProjectBySlug(s))
     .filter((p): p is ProjectBrief => Boolean(p));
 
-  const projectSubmissions =
-    workspace?.submissions.filter((s) => s.projectSlug === project.slug) ?? [];
-  const projectMessages =
-    workspace?.messages.filter((m) => m.projectSlug === project.slug) ?? [];
+  const projectSubmissions = workspace.submissions.filter(
+    (s) => s.projectSlug === project.slug,
+  );
+  const projectMessages = workspace.messages.filter(
+    (m) => m.projectSlug === project.slug,
+  );
 
   return (
     <RoleShell
-      role="student"
+      role={user.role === "admin" ? "admin" : "student"}
       title={project.title}
       subtitle={`${project.category} · ${project.cohortName} · Mentor: ${project.mentorName}`}
       primaryAction={
         linkedCourse
-          ? { label: "Open Unified Workspace", href: `/programmes/${linkedCourse.slug}` }
+          ? { label: "Open Course Workspace", href: `/courses/${linkedCourse.slug}` }
           : { label: "My Learning", href: "/learn" }
       }
     >
@@ -107,7 +116,7 @@ export default async function ProjectPage({
         relatedProjects={relatedProjects}
         initialSubmissions={projectSubmissions}
         initialMessages={projectMessages}
-        initiallySaved={workspace?.savedItems.includes(`project:${project.slug}`) ?? false}
+        initiallySaved={workspace.savedItems.includes(`project:${project.slug}`)}
       />
     </RoleShell>
   );
